@@ -216,6 +216,9 @@ AUTHENTICATION_BACKENDS = [
 # 値はすべて .env から読む（書き方は .env.example、AWS 側の準備は README を参照）。
 # 足りないときはサーバーの起動時に止める（mentalhealth/mailer.py の validate_mail_settings）。
 # migrate やテストはメールの設定がなくても動かせるように、ここでは止めない。
+#
+# MAIL_BACKEND: ses（既定。SES で送る）/ console（開発専用。送らずにターミナルへ表示する）
+MAIL_BACKEND = os.environ.get('MAIL_BACKEND', '').strip() or 'ses'
 MAIL_FROM = os.environ.get('MAIL_FROM', '').strip()
 MAIL_FROM_NAME = os.environ.get('MAIL_FROM_NAME', '').strip()
 SES_SMTP_HOST = os.environ.get('SES_SMTP_HOST', '').strip()
@@ -223,7 +226,12 @@ SES_SMTP_PORT = os.environ.get('SES_SMTP_PORT', '').strip()
 SES_SMTP_USER = os.environ.get('SES_SMTP_USER', '').strip()
 SES_SMTP_PASSWORD = os.environ.get('SES_SMTP_PASSWORD', '').strip()
 
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+if MAIL_BACKEND == 'console':
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+    # 送信元が空だとメールを組み立てられないので、表示用のダミーを使う
+    MAIL_FROM = MAIL_FROM or 'no-reply@example.com'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = SES_SMTP_HOST
 EMAIL_PORT = int(SES_SMTP_PORT) if SES_SMTP_PORT.isdecimal() else None
 EMAIL_HOST_USER = SES_SMTP_USER

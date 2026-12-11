@@ -86,7 +86,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows は .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 2. 設定ファイルを作る（必須。メールを送らないなら中身はダミー値のままでよい）
+# 2. 設定ファイルを作る（必須。開発中は MAIL_BACKEND=console に書き換えると、メールの本文をターミナルで見られる）
 cp .env.example .env
 
 # 3. データベースを作り、管理者アカウントを作る（/admin/ に入るため・最初の 1 回だけ）
@@ -114,7 +114,7 @@ python run.py dev
 ブラウザで http://127.0.0.1:8000/ を開きます。`python manage.py runserver` でも今までどおり起動できます。
 
 - 初めて起動したとき、`field_encryption.key` が自動で作られます。**消すと、保存済みの学生情報が読めなくなります。**
-- `.env` に必須のメール設定がないと、足りない変数名を表示して起動を止めます。`.env.example` のダミー値のままなら起動できますが、メールは送られず、失敗したことがターミナルのログに出ます。
+- `.env` に必須のメール設定がないと、足りない変数名を表示して起動を止めます。`.env.example` のダミー値のままなら起動できますが、メールは送られず、失敗したことがターミナルのログに出ます。SES なしでメールの本文を見たいときは、「[開発中にメールの本文を見る](#開発中にメールの本文を見る)」を参照してください。
 
 ---
 
@@ -273,6 +273,7 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 
 | 名前 | 内容 |
 |---|---|
+| `MAIL_BACKEND` | メールの送り方。`ses`（既定）か `console`（開発専用。送信せずターミナルに表示） |
 | `MAIL_FROM` | 送信元アドレス。SES で認証したものを使う（**必須**） |
 | `MAIL_FROM_NAME` | 送信元として表示される名前（任意） |
 | `SES_SMTP_HOST` / `SES_SMTP_PORT` | SES の SMTP エンドポイントとポート（**必須**。東京は `email-smtp.ap-northeast-1.amazonaws.com` と `587`） |
@@ -293,6 +294,18 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 ## メール送信（Amazon SES）
 
 通知メールとパスワード再設定メールは、Amazon SES の SMTP インターフェースで送ります。設定はすべて `.env` に書きます。
+
+### 開発中にメールの本文を見る
+
+`.env` に次のように書いて `python run.py dev` で起動すると、メールは送信されず、パスワード再設定のリンクなどを含む本文がターミナルに表示されます。SES の設定（`MAIL_FROM` と `SES_SMTP_*`）はなくてもかまいません。
+
+```bash
+MAIL_BACKEND=console
+```
+
+- 起動時に「メールは送信されず、ターミナルに表示されます」という警告が出ます。
+- **開発専用です。** `python run.py prod`（`--local` も含む）など `DEBUG=False` になる起動では、エラーで止まります。
+- `MAIL_BACKEND` を書かないときは `ses` です。`ses` と `console` 以外の値ではエラーで止まります。
 
 ### AWS 側で必要な準備
 

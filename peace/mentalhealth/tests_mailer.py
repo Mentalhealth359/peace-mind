@@ -14,6 +14,7 @@ from .mailer import (
     REQUIRED_SETTINGS,
     MailConfigError,
     MailSendError,
+    check_mail_on_startup,
     send_mail,
     validate_mail_settings,
 )
@@ -24,6 +25,7 @@ DUMMY_PASSWORD = 'dummy-smtp-password'
 RECIPIENT = 'student@example.test'
 
 SES_SETTINGS = {
+    'MAIL_BACKEND': 'ses',
     'EMAIL_BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
     'MAIL_FROM': 'no-reply@example.test',
     'SES_SMTP_HOST': 'ses.example.test',
@@ -37,6 +39,16 @@ SES_SETTINGS = {
     'EMAIL_USE_TLS': True,
     'EMAIL_USE_SSL': False,
     'DEFAULT_FROM_EMAIL': 'Peace Mind <no-reply@example.test>',
+}
+
+# SES の変数が1つも無い、開発用の console モード
+CONSOLE_SETTINGS = {
+    'DEBUG': True,
+    'MAIL_BACKEND': 'console',
+    'EMAIL_BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    'DEFAULT_FROM_EMAIL': 'no-reply@example.test',
+    'EMAIL_PORT': None,
+    **dict.fromkeys(REQUIRED_SETTINGS, ''),
 }
 
 
@@ -136,6 +148,59 @@ class MailSettingsTests(SimpleTestCase):
         ):
             send_mail(RECIPIENT, '件名', '本文')
         smtp_class.assert_not_called()
+
+
+@override_settings(**CONSOLE_SETTINGS)
+class ConsoleModeTests(SimpleTestCase):
+    def test_starts_without_ses_variables_and_warns_once(self):
+        with self.assertLogs('mentalhealth.mailer', level='WARNING') as logs:
+            check_mail_on_startup()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('メールは送信されず、ターミナルに表示されます', logs.output[0])
+
+    def test_is_rejected_when_debug_is_false(self):
+        with (
+            override_settings(DEBUG=False),
+            self.assertRaisesMessage(MailConfigError, 'MAIL_BACKEND=console は開発専用'),
+        ):
+            check_mail_on_startup()
+
+    def test_body_is_printed_without_connecting_to_smtp(self):
+        with (
+            patch('smtplib.SMTP') as smtp_class,
+            patch('sys.stdout', new_callable=StringIO) as stdout,
+        ):
+            send_mail(RECIPIENT, '件名', '本文 https://peace.example/reset/')
+        smtp_class.assert_not_called()
+        self.assertIn('本文 https://peace.example/reset/', stdout.getvalue())
+
+    def test_command_does_not_claim_that_ses_accepted_the_mail(self):
+        output = StringIO()
+        with patch('sys.stdout', new_callable=StringIO):
+            call_command('send_test_mail', RECIPIENT, stdout=output)
+        self.assertIn('メールは送信していません', output.getvalue())
+
+
+class MailBackendValueTests(SimpleTestCase):
+    def test_unknown_value_is_rejected(self):
+        for debug in (True, False):
+            with (
+                self.subTest(debug=debug),
+                override_settings(**SES_SETTINGS | {'MAIL_BACKEND': 'foo', 'DEBUG': debug}),
+                self.assertRaisesMessage(MailConfigError, "MAIL_BACKEND の値が正しくありません: 'foo'"),
+            ):
+                check_mail_on_startup()
+
+    def test_ses_mode_starts_without_console_warning(self):
+        with override_settings(**SES_SETTINGS), self.assertNoLogs('mentalhealth.mailer'):
+            check_mail_on_startup()
+
+    def test_ses_mode_still_requires_variables_in_debug(self):
+        with (
+            override_settings(**SES_SETTINGS | {'DEBUG': True, 'SES_SMTP_USER': ''}),
+            self.assertRaisesMessage(MailConfigError, 'SES_SMTP_USER'),
+        ):
+            check_mail_on_startup()
 
 
 @override_settings(**SES_SETTINGS)

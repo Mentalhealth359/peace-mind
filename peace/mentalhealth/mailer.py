@@ -2,6 +2,7 @@
 メール送信の共通モジュール。アプリから送るメールは、すべてここの send_mail を通す。
 
 Amazon SES の SMTP インターフェースを使う。接続先と認証情報は .env から settings.py が読み込む。
+開発中は MAIL_BACKEND=console にすると、送信せずに本文をターミナルへ表示する。
 """
 import logging
 import re
@@ -12,7 +13,10 @@ from django.core.mail import EmailMultiAlternatives
 
 logger = logging.getLogger(__name__)
 
-# .env で必須の変数。名前は settings.py の設定名と同じにしてある。
+BACKEND_SES = 'ses'
+BACKEND_CONSOLE = 'console'
+
+# MAIL_BACKEND=ses のとき、.env で必須の変数。名前は settings.py の設定名と同じにしてある。
 REQUIRED_SETTINGS = (
     'MAIL_FROM',
     'SES_SMTP_HOST',
@@ -37,7 +41,20 @@ class MailSendError(MailError):
 
 
 def validate_mail_settings() -> None:
-    """必須の設定がそろっているか確認する。足りなければ変数名を示して MailConfigError を出す。"""
+    """メールの設定が正しいか確認する。問題があれば、変数名と理由を示して MailConfigError を出す。"""
+    if settings.MAIL_BACKEND == BACKEND_CONSOLE:
+        # 本番で有効になると、メールが届かないうえに再設定リンクがログに残ってしまう
+        if not settings.DEBUG:
+            raise MailConfigError(
+                "MAIL_BACKEND=console は開発専用なので、本番設定（DEBUG=False。run.py prod を含む）では"
+                "起動できません。.env の MAIL_BACKEND を ses にしてください。"
+            )
+        return
+    if settings.MAIL_BACKEND != BACKEND_SES:
+        raise MailConfigError(
+            f"環境変数 MAIL_BACKEND の値が正しくありません: {settings.MAIL_BACKEND!r}"
+            f"（使える値は {BACKEND_SES} と {BACKEND_CONSOLE}）"
+        )
     missing = [name for name in REQUIRED_SETTINGS if not getattr(settings, name, '')]
     if missing:
         raise MailConfigError(
@@ -46,6 +63,13 @@ def validate_mail_settings() -> None:
         )
     if settings.EMAIL_PORT is None:
         raise MailConfigError("環境変数 SES_SMTP_PORT には数字を書いてください（例: 587）。")
+
+
+def check_mail_on_startup() -> None:
+    """サーバーの起動時に呼ぶ。設定に問題があれば止め、console モードなら警告を出す。"""
+    validate_mail_settings()
+    if settings.MAIL_BACKEND == BACKEND_CONSOLE:
+        logger.warning("MAIL_BACKEND=console: メールは送信されず、ターミナルに表示されます")
 
 
 def send_mail(to: str, subject: str, body_text: str, body_html: str | None = None) -> None:
