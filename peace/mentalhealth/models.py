@@ -162,6 +162,9 @@ class Message(models.Model):
         related_name='messages',
         verbose_name="スレッド",
     )
+    # 1件のメッセージの最大文字数（views.py で投稿時に確認する）
+    MAX_CONTENT_LENGTH = 4000
+
     sender_role = models.CharField("送信者", max_length=10, choices=SENDER_CHOICES)
     content = models.TextField("本文")
     is_read = models.BooleanField("既読", default=False)
@@ -205,6 +208,10 @@ class IdentityAccessLog(models.Model):
         verbose_name = "本人特定アクセス監査ログ"
         verbose_name_plural = "本人特定アクセス監査ログ一覧"
         ordering = ['-accessed_at']
+        permissions = [
+            # 本人特定（実名の照会）を許可する専用の権限。is_staff だけでは照会できない。
+            ('reveal_identity', '匿名相談の学生の本人情報を照会できる'),
+        ]
 
     def __str__(self):
         return f"{self.accessed_by} -> {self.conversation.anonymous_code} @ {self.accessed_at}"
@@ -250,6 +257,20 @@ class PasswordResetAttempt(models.Model):
     class Meta:
         verbose_name = "パスワード再設定リクエスト履歴"
         verbose_name_plural = "パスワード再設定リクエスト履歴"
+
+
+class LoginFailure(models.Model):
+    """
+    ログイン失敗の記録（総当たり対策のロック判定用。login_throttle.py 参照）。
+    ログインIDそのものは保存せず、鍵付きハッシュだけを持つ。
+    """
+    login_hash = models.CharField(max_length=64, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "ログイン失敗履歴"
+        verbose_name_plural = "ログイン失敗履歴"
 
 # ==========================================
 # 3. 相談データ（Teacherを使ったあとに書く）

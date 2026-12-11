@@ -18,6 +18,9 @@ class EmailBackend(ModelBackend):
         try:
             user = UserModel.objects.get(email__iexact=username)
         except (UserModel.DoesNotExist, UserModel.MultipleObjectsReturned):
+            # ユーザーがいないときもパスワードのハッシュ計算を1回行い、応答時間の差から
+            # メールアドレスの登録有無がわからないようにする（Django の ModelBackend と同じ対策）
+            UserModel().set_password(password)
             return None
 
         if user.check_password(password) and self.user_can_authenticate(user):

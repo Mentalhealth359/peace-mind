@@ -1,0 +1,20 @@
+# コミットの前に、秘密情報や DB ファイルが入っていないかを自動で確認する。
+# 導入手順は README.md の「コミット前の自動チェック（pre-commit）」を参照。
+repos:
+  # パスワード・APIキー・秘密鍵などの文字列を検出する
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # DB・.env・鍵・バックアップのファイルそのものを止める
+  # （gitleaks は文字列を探す道具なので、db.sqlite3 のようなバイナリファイルは検出できない）
+  - repo: local
+    hooks:
+      - id: forbid-sensitive-files
+        name: DB・.env・鍵・バックアップのファイルをコミットしない
+        language: fail
+        entry: >-
+          DB・.env・鍵・バックアップなどのファイルはコミットできません。
+          git restore --staged <ファイル> でステージから外してください。
+        files: '(\.sqlite3|\.sqlite3-journal|\.bak|\.dump|\.key|\.pem)$|(^|/)\.env$|(^|/)media/|(^|/)field_encryption\.key$'

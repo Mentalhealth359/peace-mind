@@ -87,13 +87,27 @@ pip install -r requirements.txt
 # 2. 設定ファイルを作る（メールを送らないなら中身はそのままでもよい）
 cp .env.example .env
 
-# 3. 管理者アカウントを作る（/admin/ に入るため・最初の 1 回だけ）
+# 3. データベースを作り、管理者アカウントを作る（/admin/ に入るため・最初の 1 回だけ）
 python manage.py migrate
 python manage.py createsuperuser
 
-# 4. 開発サーバーを起動（データベースの更新も自動で行う）
+# 4. 開発用のダミーデータを入れる（学生・教員・スタッフのテスト用アカウントと、架空の相談）
+python manage.py seed_dev_data              # パスワードはランダムに作られて最後に表示される
+#   python manage.py seed_dev_data --password <好きなパスワード>  でもよい
+
+# 5. 開発サーバーを起動（データベースの更新も自動で行う）
 python run.py dev
 ```
+
+`seed_dev_data` が作るアカウント（メールアドレスはすべて `example.test` のダミー）:
+
+| ロール | ログイン | 入れる画面 |
+|---|---|---|
+| 学生 | `student1@example.test` / `student2@example.test` | `/soudan/`（相談） |
+| 教員 | `teacher1@example.test` / `teacher2@example.test` | `/soudan/teacher/`（受信箱） |
+| スタッフ | `/admin/` にユーザー名 `counselor` | 管理画面・本人確認（`reveal_identity` 権限つき。superuser ではない） |
+
+`seed_dev_data` は開発環境（`DEBUG=True`）でしか動きません。実在の人の名前・メールアドレス・相談内容は、開発用のデータにも使わないでください。
 
 ブラウザで http://127.0.0.1:8000/ を開きます。`python manage.py runserver` でも今までどおり起動できます。
 
@@ -210,7 +224,18 @@ python run.py prod
 
 教員は自分で登録できません（誰でも先生を名乗れてしまうため）。管理者が次の手順で作ります。
 
-1. `/admin/` の「先生・担当者」で教員を登録する（メールアドレスを入れる）
+1. 教員を登録する。方法は次の 2 つ
+   - `/admin/` の「先生・担当者」で 1 人ずつ登録する
+   - 複数人をまとめて登録するときは、**リポジトリの外**に JSON ファイルを作り、`seed_teachers` で読み込む。
+     教員の氏名・メールアドレスは個人情報なので、マイグレーションやリポジトリ内のファイルには書かない。
+
+     ```bash
+     # ~/peace-private/teachers.json（リポジトリの外に置く。中の場所を指定するとエラーになる）
+     # [{"name": "氏名", "email": "address@example.ac.jp", "department": "学部・学科", "position": "教授", "degree": ""}]
+     python manage.py seed_teachers ~/peace-private/teachers.json
+     # .env に TEACHERS_SEED_FILE=~/peace-private/teachers.json と書けば、引数は省略できる
+     ```
+
 2. ログイン用アカウントを紐付ける
 
 ```bash
@@ -218,6 +243,11 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 ```
 
 `--password` を省略すると、ランダムなパスワードが作られて表示されます。
+同じメールアドレスのユーザーが既にいるときは、紐付けを止めます（ログインできなくなるのを防ぐため）。
+
+### 本人確認（実名の照会）の権限
+
+`/soudan/reveal/<匿名コード>/` を使えるのは、`is_staff` で、かつ「匿名相談の学生の本人情報を照会できる」（`mentalhealth.reveal_identity`）権限を持つユーザーだけです。`/admin/` の「ユーザー」画面で、担当のカウンセラーにだけこの権限を付けてください（superuser は最初から持っています）。
 
 ---
 
@@ -232,6 +262,7 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 | `IdentityAccessLog` | 本人確認をした記録 |
 | `PasswordResetToken` | パスワード再設定リンク（DB にはハッシュだけを保存。30 分・1 回限り） |
 | `PasswordResetAttempt` | 再設定のリクエスト回数の制限用 |
+| `LoginFailure` | ログイン失敗の記録。同じアカウントへの失敗 5 回、または同じ IP からの失敗 20 回で 15 分ロックする（`login_throttle.py`。`/admin/` も対象） |
 | `StressTip`, `Consultation` | 管理画面には出るが、現在の画面からは使われていない古い表 |
 
 ---
@@ -251,6 +282,28 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 | `DJANGO_HTTPS` | 本番で HTTPS 用の設定を使うか（既定 `1`） |
 | `DJANGO_HSTS_SECONDS` | HSTS の秒数（既定 `3600`） |
 | `WAITRESS_TRUSTED_PROXY` | 前段のリバースプロキシの IP |
+| `TEACHERS_SEED_FILE` | `seed_teachers` で読み込む教員データの JSON（リポジトリの外に置く） |
+
+---
+
+## コミット前の自動チェック（pre-commit）
+
+DB（`db.sqlite3`）・`.env`・鍵・バックアップのファイルや、パスワード・APIキーなどの文字列を、うっかりコミットしないための仕組みです。
+設定はリポジトリ直下の `.pre-commit-config.yaml` にあります。**クローンしたら、各自のPCで最初に 1 回だけ**次を実行してください。
+
+```bash
+cd peace-mind                     # リポジトリ直下（.pre-commit-config.yaml がある場所）
+pip install pre-commit            # 仮想環境の中でも、pipx install pre-commit でもよい
+pre-commit install                # git commit のたびに自動でチェックが動くようになる
+pre-commit run --all-files        # （任意）今あるファイルを一度まとめてチェックする
+```
+
+- 初回のコミットのときに gitleaks が自動でダウンロード・ビルドされます（数分かかることがあります。Go がなければ pre-commit が用意します）。
+- チェックの内容
+  - **gitleaks**：パスワード・APIキー・秘密鍵などの文字列を検出する
+  - **forbid-sensitive-files**：`*.sqlite3`、`*.sqlite3-journal`、`*.bak`、`*.dump`、`*.key`、`*.pem`、`.env`、`media/` のファイルそのものを止める（gitleaks はバイナリの DB ファイルを検出できないため）
+- 止められたら、`git restore --staged <ファイル>` でステージから外してください。`--no-verify` でチェックを飛ばさないでください。
+- これらのファイルは `.gitignore` にも入っているので、普通の `git add` ではそもそもステージされません（`git add -f` で無理に追加したときの最後の砦です）。
 
 ---
 

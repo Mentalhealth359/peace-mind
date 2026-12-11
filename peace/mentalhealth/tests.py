@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -167,6 +168,7 @@ class PageRenderTests(TestCase):
 
     def test_reveal_identity_page_renders_for_staff(self):
         staff = User.objects.create_user('staff', 'staff@example.com', 'pw-123456!', is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename='reveal_identity'))
         student = StudentProfile.objects.create(user=User.objects.create_user('x', 'x@example.com', 'pw-123456!'))
         teacher = Teacher.objects.create(name='T', email='t@example.com', department='')
         conversation = Conversation.objects.create(student=student, teacher=teacher)
@@ -341,3 +343,189 @@ class StudentPrivacyTests(TestCase):
         self.client.force_login(other.user)
         response = self.client.get(reverse('mentalhealth:teacher_thread', args=[self.conversation.anonymous_code]))
         self.assertEqual(response.status_code, 404)
+
+
+# ==========================================
+# セキュリティ監査（SECURITY_AUDIT.md）の対応分
+# ==========================================
+import io  # noqa: E402
+import json  # noqa: E402
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from django.conf import settings  # noqa: E402
+from django.core.management import call_command  # noqa: E402
+from django.core.management.base import CommandError  # noqa: E402
+
+from .login_throttle import LOGIN_FAILURE_LIMIT_PER_ACCOUNT, LOGIN_FAILURE_LIMIT_PER_IP  # noqa: E402
+from .models import IdentityAccessLog, LoginFailure  # noqa: E402
+
+
+class LoginThrottleTests(TestCase):
+    """M-2: ログインの総当たり対策。"""
+    EMAIL = 'throttle@example.test'
+    PASSWORD = 'correct-Horse-42'
+
+    def setUp(self):
+        User.objects.create_user('throttle', self.EMAIL, self.PASSWORD, is_staff=True)
+
+    def login(self, password, email=None, ip='10.0.0.1'):
+        return self.client.post(reverse('mentalhealth:login'), {
+            'username': email or self.EMAIL, 'password': password,
+        }, REMOTE_ADDR=ip)
+
+    def test_account_is_locked_after_repeated_failures_even_with_correct_password(self):
+        for _ in range(LOGIN_FAILURE_LIMIT_PER_ACCOUNT):
+            self.assertEqual(self.login('wrong').status_code, 200)
+        response = self.login(self.PASSWORD)
+        self.assertEqual(response.status_code, 200)  # ログインできずフォームが再表示される
+        self.assertContains(response, 'しばらくログインできません')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_lock_expires_after_window(self):
+        for _ in range(LOGIN_FAILURE_LIMIT_PER_ACCOUNT):
+            self.login('wrong')
+        LoginFailure.objects.update(created_at=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(self.login(self.PASSWORD).status_code, 302)
+
+    def test_success_clears_failures(self):
+        for _ in range(LOGIN_FAILURE_LIMIT_PER_ACCOUNT - 1):
+            self.login('wrong')
+        self.assertEqual(self.login(self.PASSWORD).status_code, 302)
+        self.assertEqual(LoginFailure.objects.count(), 0)
+
+    def test_ip_is_locked_after_many_failures_across_accounts(self):
+        for i in range(LOGIN_FAILURE_LIMIT_PER_IP):
+            self.login('wrong', email=f'nobody{i}@example.test')
+        self.assertContains(self.login(self.PASSWORD), 'しばらくログインできません')
+        # 別のIPからは影響を受けない
+        self.assertEqual(self.login(self.PASSWORD, ip='10.0.0.2').status_code, 302)
+
+    def test_login_id_is_not_stored_in_plain_text(self):
+        self.login('wrong')
+        self.assertNotIn(self.EMAIL, LoginFailure.objects.get().login_hash)
+
+    def test_admin_login_is_throttled_too(self):
+        url = reverse('admin:login')
+        for _ in range(LOGIN_FAILURE_LIMIT_PER_ACCOUNT):
+            self.client.post(url, {'username': 'throttle', 'password': 'wrong'}, REMOTE_ADDR='10.0.0.9')
+        response = self.client.post(url, {'username': 'throttle', 'password': self.PASSWORD}, REMOTE_ADDR='10.0.0.9')
+        self.assertContains(response, 'しばらくログインできません')
+
+
+class AiChatSecurityTests(TestCase):
+    """M-3: WebLLM のバージョン固定・integrity と、AIチャットのページの CSP。"""
+
+    def test_webllm_is_pinned_with_integrity(self):
+        html = self.client.get(reverse('mentalhealth:aichat_page')).content.decode()
+        self.assertNotIn('esm.run/@mlc-ai/web-llm"', html)
+        self.assertRegex(html, r'@mlc-ai/web-llm@\d+\.\d+\.\d+/lib/index\.js')
+        self.assertRegex(html, r'"sha384-[A-Za-z0-9+/=]{64}"')
+
+    def test_csp_header_with_nonce(self):
+        response = self.client.get(reverse('mentalhealth:aichat_page'))
+        csp = response['Content-Security-Policy']
+        nonce = response.context['csp_nonce']
+        self.assertIn(f"'nonce-{nonce}'", csp)
+        self.assertIn("connect-src 'self' https://huggingface.co", csp)
+        self.assertNotIn("'unsafe-eval'", csp.replace("'wasm-unsafe-eval'", ''))
+        html = response.content.decode()
+        # ページ内のすべての <script> に nonce が付いている（外部ファイルの読み込みを除く）
+        self.assertEqual(html.count('<script>'), 0)
+        self.assertGreaterEqual(html.count(f'nonce="{nonce}"'), 3)
+
+
+class RevealIdentityPermissionTests(TestCase):
+    """L-4: 本人特定は is_staff だけではできず、専用の権限が必要。"""
+
+    def setUp(self):
+        student = StudentProfile.objects.create(
+            user=User.objects.create_user('st', 'st@example.test', 'pw-123456!'), real_name='架空 学生',
+        )
+        teacher = Teacher.objects.create(name='T', email='t@example.test', department='')
+        self.conversation = Conversation.objects.create(student=student, teacher=teacher)
+        self.url = reverse('mentalhealth:reveal_identity', args=[self.conversation.anonymous_code])
+
+    def test_staff_without_permission_is_forbidden(self):
+        self.client.force_login(User.objects.create_user('s1', 's1@example.test', 'pw-123456!', is_staff=True))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {'reason': 'x'}).status_code, 403)
+        self.assertEqual(IdentityAccessLog.objects.count(), 0)
+
+    def test_staff_with_permission_can_reveal_and_is_logged(self):
+        staff = User.objects.create_user('s2', 's2@example.test', 'pw-123456!', is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename='reveal_identity'))
+        self.client.force_login(staff)
+        self.assertContains(self.client.post(self.url, {'reason': '確認'}), '架空 学生')
+        self.assertEqual(IdentityAccessLog.objects.count(), 1)
+
+
+class MessageLengthTests(TestCase):
+    """L-3: メッセージの長さの上限。"""
+
+    def test_too_long_message_is_rejected(self):
+        user = User.objects.create_user('st', 'st@example.test', 'pw-123456!')
+        teacher = Teacher.objects.create(name='T', email='t@example.test', department='')
+        self.client.force_login(user)
+        response = self.client.post(reverse('mentalhealth:soudan_page'), {
+            'teacher_id': teacher.id, 'message': 'あ' * (Message.MAX_CONTENT_LENGTH + 1),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Message.objects.count(), 0)
+        ok = self.client.post(reverse('mentalhealth:soudan_page'), {
+            'teacher_id': teacher.id, 'message': 'あ' * Message.MAX_CONTENT_LENGTH,
+        })
+        self.assertEqual(ok.status_code, 302)
+        self.assertEqual(Message.objects.count(), 1)
+
+
+class TeacherSeedTests(TestCase):
+    """マイグレーションに実在の教員を書かず、管理コマンドで投入する。"""
+
+    def test_migrations_do_not_seed_teachers(self):
+        self.assertEqual(Teacher.objects.count(), 0)
+
+    def test_seed_teachers_from_file_outside_repo(self):
+        records = [{'name': '架空 教員', 'email': 'kakuu@example.test', 'department': 'ダミー学部', 'position': '教授'}]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'teachers.json'
+            path.write_text(json.dumps(records), encoding='utf-8')
+            out = io.StringIO()
+            call_command('seed_teachers', str(path), stdout=out)
+            call_command('seed_teachers', str(path), stdout=out)  # 2回目は更新になる
+        self.assertEqual(Teacher.objects.get().name, '架空 教員')
+        self.assertNotIn('kakuu@example.test', out.getvalue())
+
+    def test_seed_teachers_refuses_file_inside_repo(self):
+        inside = Path(settings.BASE_DIR) / 'teachers.json'
+        with self.assertRaises(CommandError):
+            call_command('seed_teachers', str(inside), stdout=io.StringIO())
+
+    def test_link_teacher_login_refuses_duplicate_email(self):
+        """L-2: 同じメールアドレスの別ユーザーがいたら、教員アカウントを紐付けない。"""
+        Teacher.objects.create(name='T', email='t@example.test', department='')
+        User.objects.create_user('squatter', 'T@example.test', 'pw-123456!')
+        with self.assertRaises(CommandError):
+            call_command('link_teacher_login', 't@example.test', 'teacher', stdout=io.StringIO())
+        self.assertIsNone(Teacher.objects.get().user)
+
+
+@override_settings(DEBUG=True)
+class DevSeedTests(TestCase):
+    def test_seed_dev_data_creates_three_roles_and_can_rerun(self):
+        out = io.StringIO()
+        call_command('seed_dev_data', '--password', 'dev-Pass-123', stdout=out)
+        call_command('seed_dev_data', '--password', 'dev-Pass-123', stdout=out)
+        self.assertEqual(Teacher.objects.filter(user__isnull=False).count(), 2)
+        self.assertEqual(StudentProfile.objects.count(), 2)
+        self.assertEqual(Conversation.objects.count(), 3)
+        self.assertEqual(Message.objects.count(), 6)
+        counselor = User.objects.get(username='counselor')
+        self.assertTrue(counselor.is_staff and not counselor.is_superuser)
+        self.assertTrue(counselor.has_perm('mentalhealth.reveal_identity'))
+        self.assertFalse(User.objects.exclude(email__endswith='@example.test').exists())
+
+    @override_settings(DEBUG=False)
+    def test_seed_dev_data_refuses_when_not_debug(self):
+        with self.assertRaises(CommandError):
+            call_command('seed_dev_data', stdout=io.StringIO())

@@ -1,4 +1,6 @@
 from django.contrib import admin
+
+from .login_throttle import ThrottledAdminAuthenticationForm
 # .models から必要なクラスをインポートします
 from .models import Teacher, Consultation, StressTip, Conversation, Message, IdentityAccessLog
 
@@ -46,6 +48,9 @@ class IdentityAccessLogAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+
+# 管理画面のログインにも、失敗が続いたときの一時ロックをかける
+admin.site.login_form = ThrottledAdminAuthenticationForm
 
 # 管理画面に表示する設定
 admin.site.register(Consultation)

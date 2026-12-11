@@ -6,6 +6,8 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm # Dja
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
+from .login_throttle import LoginThrottleMixin
+
 class CustomUserCreationForm(UserCreationForm):
     email = forms.EmailField(required=True, label=_("メールアドレス"))
 
@@ -23,8 +25,9 @@ class CustomUserCreationForm(UserCreationForm):
         return email
 
 
-class EmailAuthenticationForm(AuthenticationForm):
-    """ログインを「ユーザー名」ではなく「登録メールアドレス」で行わせるためのフォーム。"""
+class EmailAuthenticationForm(LoginThrottleMixin, AuthenticationForm):
+    """ログインを「ユーザー名」ではなく「登録メールアドレス」で行わせるためのフォーム。
+    失敗が続いたら一時的にロックする（login_throttle.LoginThrottleMixin）。"""
     username = forms.EmailField(
         label=_("メールアドレス"),
         widget=forms.EmailInput(attrs={"autofocus": True, "autocomplete": "email"}),
