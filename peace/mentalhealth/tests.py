@@ -16,6 +16,12 @@ User = get_user_model()
 TEST_SETTINGS = dict(
     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
     DEFAULT_FROM_EMAIL='system@peace-mind.test',
+    MAIL_FROM='system@peace-mind.test',
+    SES_SMTP_HOST='ses.example.test',
+    SES_SMTP_PORT='587',
+    SES_SMTP_USER='dummy-smtp-user',
+    SES_SMTP_PASSWORD='dummy-smtp-password',
+    EMAIL_PORT=587,
     SITE_BASE_URL='https://peace.example',
     SEND_EMAIL_IN_BACKGROUND=False,
 )

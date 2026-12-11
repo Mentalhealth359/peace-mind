@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from email.utils import formataddr
 from pathlib import Path
 import os # <-- ADD THIS LINE: Import the 'os' module for path manipulation
 
@@ -211,34 +212,28 @@ AUTHENTICATION_BACKENDS = [
 
 
 
-# メール送信設定
-# EMAIL_HOST_USER / EMAIL_HOST_PASSWORD が設定されていれば、
-# Gmail SMTP経由で実際にメールを送る。未設定なら開発用のコンソール出力にフォールバックする
-# （＝ターミナルに印字されるだけで、実際には届かない）。
-#
-# Gmail側の準備:
-#   1. Googleアカウントで2段階認証を有効にする
-#   2. 「アプリパスワード」を発行する（通常のログインパスワードではない）
-#   3. 発行された16桁のパスワードを EMAIL_HOST_PASSWORD として設定する
-#
-# 設定方法: プロジェクト直下（manage.pyと同じ階層）に .env ファイルを作り、
-#   EMAIL_HOST_USER=your_account@gmail.com
-#   EMAIL_HOST_PASSWORD=16桁のアプリパスワード
-#   DEFAULT_FROM_EMAIL=your_account@gmail.com   # 省略時は EMAIL_HOST_USER と同じになる
-# と書く（.env.example を参照）。.env は .gitignore 済みなのでコミットされない。
-# 変更したら runserver を再起動するだけで反映される。
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
+# メール送信設定（Amazon SES の SMTP インターフェース）
+# 値はすべて .env から読む（書き方は .env.example、AWS 側の準備は README を参照）。
+# 足りないときはサーバーの起動時に止める（mentalhealth/mailer.py の validate_mail_settings）。
+# migrate やテストはメールの設定がなくても動かせるように、ここでは止めない。
+MAIL_FROM = os.environ.get('MAIL_FROM', '').strip()
+MAIL_FROM_NAME = os.environ.get('MAIL_FROM_NAME', '').strip()
+SES_SMTP_HOST = os.environ.get('SES_SMTP_HOST', '').strip()
+SES_SMTP_PORT = os.environ.get('SES_SMTP_PORT', '').strip()
+SES_SMTP_USER = os.environ.get('SES_SMTP_USER', '').strip()
+SES_SMTP_PASSWORD = os.environ.get('SES_SMTP_PASSWORD', '').strip()
 
-if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
-    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-    EMAIL_HOST = 'smtp.gmail.com'
-    EMAIL_PORT = 587
-    EMAIL_USE_TLS = True
-    DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER)
-else:
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-    DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@peace-mind.local')
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = SES_SMTP_HOST
+EMAIL_PORT = int(SES_SMTP_PORT) if SES_SMTP_PORT.isdecimal() else None
+EMAIL_HOST_USER = SES_SMTP_USER
+EMAIL_HOST_PASSWORD = SES_SMTP_PASSWORD
+# SES の 465 / 2465 は接続の最初から TLS、それ以外（587 など）は STARTTLS を使う
+EMAIL_USE_SSL = EMAIL_PORT in (465, 2465)
+EMAIL_USE_TLS = not EMAIL_USE_SSL
+# 通知メールは画面の応答中に送るので、SES につながらないときに待ち続けないようにする
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = formataddr((MAIL_FROM_NAME, MAIL_FROM))
 
 # メール本文に載せるリンク（パスワード再設定・新着通知）の組み立てに使う公開URL。
 # リクエストのHostヘッダから作ると偽装されたホスト名のリンクを送らされる危険があるため、固定値を使う。

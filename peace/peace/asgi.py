@@ -11,6 +11,11 @@ import os
 
 from django.core.asgi import get_asgi_application
 
+from mentalhealth.mailer import validate_mail_settings
+
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'peace.settings')
 
 application = get_asgi_application()
+
+# メールの設定が足りないまま起動すると、通知もパスワード再設定も届かないので、ここで止める
+validate_mail_settings()

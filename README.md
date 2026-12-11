@@ -44,6 +44,7 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
         ├── forms.py         ← 登録・ログイン・パスワード再設定のフォーム
         ├── services.py      ← 匿名相談の処理（送信回数の制限・通知メール）
         ├── password_reset.py← パスワード再設定の処理
+        ├── mailer.py        ← メール送信の共通処理（Amazon SES）。メールはすべてここを通す
         ├── questionnaires.py← セルフチェックの質問文と選択肢
         ├── auth_backends.py ← メールアドレスでログインするための仕組み
         ├── crypto.py        ← 暗号化・復号
@@ -53,7 +54,8 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
         ├── tests.py         ← 自動テスト
         ├── management/commands/
         │   ├── compile_translations.py ← 翻訳ファイル .po → .mo の変換
-        │   └── link_teacher_login.py   ← 教員のログインアカウント発行
+        │   ├── link_teacher_login.py   ← 教員のログインアカウント発行
+        │   └── send_test_mail.py       ← テストメールを 1 通だけ送る
         ├── migrations/      ← DB の変更履歴（0004・0005 は教員の初期データ）
         ├── templates/mentalhealth/  ← HTML（_ で始まるものは部品）
         ├── static/mentalhealth/     ← css/ js/ photo/
@@ -84,7 +86,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows は .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 2. 設定ファイルを作る（メールを送らないなら中身はそのままでもよい）
+# 2. 設定ファイルを作る（必須。メールを送らないなら中身はダミー値のままでよい）
 cp .env.example .env
 
 # 3. データベースを作り、管理者アカウントを作る（/admin/ に入るため・最初の 1 回だけ）
@@ -112,7 +114,7 @@ python run.py dev
 ブラウザで http://127.0.0.1:8000/ を開きます。`python manage.py runserver` でも今までどおり起動できます。
 
 - 初めて起動したとき、`field_encryption.key` が自動で作られます。**消すと、保存済みの学生情報が読めなくなります。**
-- `.env` にメールの設定がなければ、メールは送られずにターミナルに表示されます（開発中はこれで十分です）。
+- `.env` に必須のメール設定がないと、足りない変数名を表示して起動を止めます。`.env.example` のダミー値のままなら起動できますが、メールは送られず、失敗したことがターミナルのログに出ます。
 
 ---
 
@@ -271,8 +273,10 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 
 | 名前 | 内容 |
 |---|---|
-| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | Gmail のアカウントとアプリパスワード。両方あるときだけ実際にメールを送る |
-| `DEFAULT_FROM_EMAIL` | 送信元アドレス（省略すると `EMAIL_HOST_USER`） |
+| `MAIL_FROM` | 送信元アドレス。SES で認証したものを使う（**必須**） |
+| `MAIL_FROM_NAME` | 送信元として表示される名前（任意） |
+| `SES_SMTP_HOST` / `SES_SMTP_PORT` | SES の SMTP エンドポイントとポート（**必須**。東京は `email-smtp.ap-northeast-1.amazonaws.com` と `587`） |
+| `SES_SMTP_USER` / `SES_SMTP_PASSWORD` | SES で発行した SMTP 認証情報（**必須**） |
 | `SITE_BASE_URL` | メールに載せるリンクの URL（初期値 `http://127.0.0.1:8000`） |
 | `FIELD_ENCRYPTION_KEY` | 学生情報の暗号化キー。開発中は省略可（`field_encryption.key` を自動で作る）。**本番では必須** |
 | `DJANGO_ENV` | `production` で本番設定。`run.py` が自動で設定するので、普段は書かなくてよい |
@@ -283,6 +287,48 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 | `DJANGO_HSTS_SECONDS` | HSTS の秒数（既定 `3600`） |
 | `WAITRESS_TRUSTED_PROXY` | 前段のリバースプロキシの IP |
 | `TEACHERS_SEED_FILE` | `seed_teachers` で読み込む教員データの JSON（リポジトリの外に置く） |
+
+---
+
+## メール送信（Amazon SES）
+
+通知メールとパスワード再設定メールは、Amazon SES の SMTP インターフェースで送ります。設定はすべて `.env` に書きます。
+
+### AWS 側で必要な準備
+
+AWS のコンソールで、管理者が行います。リージョンは東京（`ap-northeast-1`）の例です。
+
+1. **送信元を認証する**：`MAIL_FROM` に使うドメイン（またはアドレス）を SES で認証する。届きやすくするため、ドメインに DKIM・SPF・DMARC を設定するのが望ましい。
+2. **SMTP 認証情報を発行する**：SES のコンソールの「SMTP 認証情報」で、ユーザー名とパスワードを作る。**IAM のアクセスキーとは別物**で、アクセスキーを `.env` に書いても送れない。
+3. **本番アクセスを申請する**：作ったばかりの SES は「サンドボックス」状態で、認証済みのアドレス（またはドメイン）にしか送れず、1 日の送信数にも上限がある。学生や教員に送る前に、本番アクセスを申請する。
+
+### `.env` の書き方
+
+```bash
+MAIL_FROM=no-reply@example.com        # SES で認証した送信元
+MAIL_FROM_NAME="Peace Mind"           # 任意
+SES_SMTP_HOST=email-smtp.ap-northeast-1.amazonaws.com   # 認証したリージョンに合わせる
+SES_SMTP_PORT=587
+SES_SMTP_USER=...                     # 手順 2 のユーザー名
+SES_SMTP_PASSWORD='...'               # 手順 2 のパスワード
+```
+
+### テスト送信
+
+```bash
+cd peace-mind/peace
+python manage.py send_test_mail <宛先のメールアドレス>
+```
+
+1 通だけ送ります。サンドボックス中は、宛先も SES で認証済みのアドレスにしてください。失敗したときは、SES のエラーが表示されます。
+
+| エラー | 主な原因 |
+|---|---|
+| `SMTPAuthenticationError: (535, ...)` | `SES_SMTP_USER` / `SES_SMTP_PASSWORD` が違う。別のリージョンの認証情報か、IAM のアクセスキーを書いている |
+| `554 ... Email address is not verified` | 送信元が認証されていない。またはサンドボックス中に、認証していない宛先へ送った |
+| `454 Throttling failure` | 送信数の上限に達した |
+
+ログとエラー表示では、宛先などのメールアドレスを `[アドレス]` に置き換えています（匿名相談の学生のアドレスをログに残さないため）。
 
 ---
 
