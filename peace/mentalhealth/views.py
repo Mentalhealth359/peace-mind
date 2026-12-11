@@ -13,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .forms import CustomUserCreationForm, PasswordResetRequestForm
+from .line_notify.linking import panel_data as line_panel_data
 from .models import Conversation, IdentityAccessLog, Message, Teacher
 from .questionnaires import (
     ANXIETY_QUESTIONS,
@@ -253,6 +254,7 @@ def soudan_thread_view(request, anonymous_code):
 # ==========================================
 # 教員側：受信箱・返信
 # ==========================================
+@never_cache   # LINE の連携コードが出るので、ブラウザに残さない
 @login_required
 def teacher_inbox_view(request):
     if not hasattr(request.user, 'teacher_profile'):
@@ -264,6 +266,7 @@ def teacher_inbox_view(request):
         'teacher_name': teacher.name,
         'teacher_position': teacher.position,
         'conversations': teacher_inbox_items(teacher),
+        'line': line_panel_data(teacher),
     })
 
 

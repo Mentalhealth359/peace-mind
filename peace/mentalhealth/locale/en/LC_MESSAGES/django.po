@@ -1225,3 +1225,74 @@ msgstr "Please enter a message."
 msgid "照会理由の入力は必須です（監査ログに記録されます）。"
 msgstr "A reason is required (it will be recorded in the audit log)."
 
+#: templates/mentalhealth/_line_link.html
+msgid "LINE連携"
+msgstr "LINE notifications"
+
+#: templates/mentalhealth/_line_link.html
+msgid "現在、LINE通知は停止中です。相談の通知はメールだけに届きます。"
+msgstr "LINE notifications are currently paused. You will be notified by email only."
+
+#: templates/mentalhealth/_line_link.html
+msgid "状態"
+msgstr "Status"
+
+#: templates/mentalhealth/_line_link.html
+msgid "連携済み"
+msgstr "Linked"
+
+#: templates/mentalhealth/_line_link.html
+msgid "連携日時"
+msgstr "Linked on"
+
+#: templates/mentalhealth/_line_link.html
+msgid "連携を解除"
+msgstr "Unlink"
+
+#: templates/mentalhealth/_line_link.html
+msgid "解除すると、相談の通知はメールだけになります。"
+msgstr "After unlinking, you will be notified by email only."
+
+#: templates/mentalhealth/_line_link.html
+msgid "現在、LINE連携は利用できません。相談の通知はメールで届きます。"
+msgstr "LINE linking is currently unavailable. You will be notified by email."
+
+#: templates/mentalhealth/_line_link.html
+msgid "相談が届いたことを、メールに加えてLINEでもお知らせします。相談の内容はLINEには送られません。"
+msgstr "Get a LINE message as well as an email when a new message arrives. What students write is never sent to LINE."
+
+#: templates/mentalhealth/_line_link.html
+msgid "LINE公式アカウントのトークを開くQRコード"
+msgstr "QR code that opens a chat with our LINE official account"
+
+#: templates/mentalhealth/_line_link.html
+msgid "友だち追加してコードを送信してください。スマートフォンでQRコードを読み取ると、コードが入力された状態でトークが開きます。"
+msgstr "Add our account as a friend and send the code. Scanning the QR code with your phone opens the chat with the code already filled in."
+
+#: templates/mentalhealth/_line_link.html
+msgid "連携コード"
+msgstr "Link code"
+
+#: templates/mentalhealth/_line_link.html
+msgid "%(time)s まで有効・1回だけ使えます"
+msgstr "Valid until %(time)s. Can be used once."
+
+#: templates/mentalhealth/_line_link.html
+msgid "このスマートフォンのLINEで開く"
+msgstr "Open in LINE on this phone"
+
+#: templates/mentalhealth/_line_link.html
+msgid "コードの有効期限が切れました。新しいコードを発行してください。"
+msgstr "This code has expired. Please get a new one."
+
+#: templates/mentalhealth/_line_link.html
+msgid "連携できたか確認する"
+msgstr "Check if linked"
+
+#: templates/mentalhealth/_line_link.html
+msgid "新しいコードを発行"
+msgstr "Get a new code"
+
+#: templates/mentalhealth/_line_link.html
+msgid "連携する"
+msgstr "Link LINE"

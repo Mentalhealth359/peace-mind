@@ -25,6 +25,7 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
     ├── run.py               ← ★ 起動スクリプト（開発 / 本番の切り替え）
     ├── manage.py            ← マイグレーションなどの入口
     ├── requirements.txt     ← 必要なライブラリ
+    ├── tools/send_test.py   ← LINE 通知の設定確認とテスト送信
     ├── .env.example         ← 設定ファイルのひな形（コピーして .env を作る）
     ├── .gitignore
     ├── db.sqlite3           ← データベース（自動で作られる・Git には入れない）
@@ -45,6 +46,8 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
         ├── services.py      ← 匿名相談の処理（送信回数の制限・通知メール）
         ├── password_reset.py← パスワード再設定の処理
         ├── mailer.py        ← メール送信の共通処理（Amazon SES）。メールはすべてここを通す
+        ├── line_notify/     ← 先生への LINE 通知と LINE 連携（文面は messages.py）
+        ├── line_views.py    ← LINE 連携の画面操作と、LINE からの Webhook の入口
         ├── questionnaires.py← セルフチェックの質問文と選択肢
         ├── auth_backends.py ← メールアドレスでログインするための仕組み
         ├── crypto.py        ← 暗号化・復号
@@ -199,9 +202,10 @@ python run.py prod
 | `/password-reset/` | パスワード再設定 | 不要 |
 | `/soudan/` | 学生：相談の一覧と新規相談 | 必要 |
 | `/soudan/thread/<匿名コード>/` | 学生：相談スレッド | 必要 |
-| `/soudan/teacher/` | 教員：受信箱 | 教員のみ |
+| `/soudan/teacher/` | 教員：受信箱（「LINE連携」欄もここ） | 教員のみ |
 | `/soudan/teacher/<匿名コード>/` | 教員：スレッドと返信 | 教員のみ |
 | `/soudan/reveal/<匿名コード>/` | 管理者：緊急時の本人確認（理由の入力と記録が必須） | スタッフのみ |
+| `/line/webhook` | LINE からの Webhook（POST のみ） | 不要（署名で確認） |
 | `/admin/` | Django 管理画面 | スタッフのみ |
 
 ログイン後は、教員なら受信箱へ、学生なら相談ページへ自動で移動します。
@@ -257,7 +261,9 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 
 | モデル | 内容 |
 |---|---|
-| `Teacher` | 相談先の先生。`user` でログインアカウントと紐付く |
+| `Teacher` | 相談先の先生。`user` でログインアカウントと紐付く。LINE のユーザーIDと連携日時も持つ |
+| `LineLinkCode` | LINE 連携用の 6 桁コード（10 分・1 回限り） |
+| `LineLinkFailure` | 連携コードの間違いの記録。同じ LINE アカウントが 10 分間に 5 回間違えると、照合を一時的に止める |
 | `StudentProfile` | 学生の本当の身元（本名・メール・学籍番号は暗号化）と表示言語 |
 | `Conversation` | 相談スレッド。匿名コード（`STU-xxxxxxxx`）を持つ |
 | `Message` | スレッド内のメッセージ |
@@ -278,7 +284,10 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 | `MAIL_FROM_NAME` | 送信元として表示される名前（任意） |
 | `SES_SMTP_HOST` / `SES_SMTP_PORT` | SES の SMTP エンドポイントとポート（**必須**。東京は `email-smtp.ap-northeast-1.amazonaws.com` と `587`） |
 | `SES_SMTP_USER` / `SES_SMTP_PASSWORD` | SES で発行した SMTP 認証情報（**必須**） |
-| `SITE_BASE_URL` | メールに載せるリンクの URL（初期値 `http://127.0.0.1:8000`） |
+| `LINE_NOTIFY_ENABLED` | 先生への LINE 通知を使うか（既定 `true`） |
+| `LINE_CHANNEL_ACCESS_TOKEN` / `LINE_CHANNEL_SECRET` / `LINE_BOT_BASIC_ID` | LINE の Messaging API の設定。空なら LINE が使えないだけで、アプリは動く |
+| `LINE_TIMEOUT_SEC` | LINE の API を待つ秒数（既定 `5`） |
+| `SITE_BASE_URL` | メールと LINE に載せるリンクの URL（初期値 `http://127.0.0.1:8000`） |
 | `FIELD_ENCRYPTION_KEY` | 学生情報の暗号化キー。開発中は省略可（`field_encryption.key` を自動で作る）。**本番では必須** |
 | `DJANGO_ENV` | `production` で本番設定。`run.py` が自動で設定するので、普段は書かなくてよい |
 | `DJANGO_SECRET_KEY` | 本番の秘密鍵（本番では必須） |
@@ -345,6 +354,52 @@ python manage.py send_test_mail <宛先のメールアドレス>
 
 ---
 
+## LINE 通知
+
+学生から相談が届くと、先生へのメールに加えて、**連携済みの先生の LINE** にも知らせます。
+
+- 送るのは定型文と受信箱のリンクだけです。相談内容・学生の情報・匿名コードは送りません。
+- 送る相手とタイミングはメール通知と同じです（同じスレッドで 15 分に 1 通まで）。
+- LINE への送信に失敗しても、相談の受付とメール通知には影響しません。失敗はログに残ります。
+
+### 導入手順
+
+1. **チャネルを作る**：[LINE Official Account Manager](https://manager.line.biz/) で公式アカウントを作り、Messaging API を有効にする。[LINE Developers](https://developers.line.biz/console/) に、そのチャネルが表示される。
+2. **ライブラリと DB を更新する**：
+
+   ```bash
+   cd peace-mind/peace
+   pip install -r requirements.txt
+   python manage.py migrate            # run.py で起動する場合は自動で実行される
+   ```
+
+3. **`.env` に設定を書く**（LINE Developers の画面からコピーする）：
+
+   ```bash
+   LINE_NOTIFY_ENABLED=true
+   LINE_CHANNEL_ACCESS_TOKEN=...       # Messaging API設定 → チャネルアクセストークン（長期）
+   LINE_CHANNEL_SECRET=...             # チャネル基本設定 → チャネルシークレット
+   LINE_BOT_BASIC_ID=@...              # Messaging API設定 → ボットのベーシックID
+   SITE_BASE_URL=https://example.com   # 公開URL。通知のリンクに使う
+   ```
+
+   サーバーを再起動して、`python tools/send_test.py --check` で確認する。
+4. **Webhook URL を登録する**：LINE Developers の「Messaging API設定」で、Webhook URL に `https://<公開ドメイン>/line/webhook` を書き、「Webhookの利用」をオンにする。最後に `/` は付けない。LINE からは HTTPS でしか届かないので、Cloudflare Tunnel で公開した URL を使う。「検証」を押して成功すれば OK。
+   - Cloudflare Access などのログイン画面や、ボット対策の確認画面をかけている場合は、`/line/webhook` だけ対象から外す。
+5. **自動応答を止める**：LINE Official Account Manager の「応答設定」で、**応答メッセージ**と**あいさつメッセージ**をオフにする。オンのままだと、連携の返信と重なって届く。
+6. **先生が連携する**：先生がログインし、受信箱の「LINE連携」で「連携する」を押す。QR コードをスマートフォンで読み取り、友だち追加をして、入力済みのコードを送信する。画面が「連携済み」に変われば完了。
+7. **テスト送信をする**：
+
+   ```bash
+   python tools/send_test.py --teacher <先生のIDかメールアドレス> --url https://<公開ドメイン>/soudan/teacher/
+   ```
+
+### 連携の解除
+
+受信箱の「連携を解除」を押すか、LINE で公式アカウントをブロックすると、連携が消えて LINE には届かなくなります。ブロックを解除しただけでは元に戻らないので、もう一度連携してください。
+
+---
+
 ## コミット前の自動チェック（pre-commit）
 
 DB（`db.sqlite3`）・`.env`・鍵・バックアップのファイルや、パスワード・APIキーなどの文字列を、うっかりコミットしないための仕組みです。
@@ -385,7 +440,7 @@ cd peace-mind/peace
 python manage.py test mentalhealth
 ```
 
-パスワード再設定・ページ表示・登録・匿名相談のプライバシー・翻訳漏れなどを確認します。
+パスワード再設定・ページ表示・登録・匿名相談のプライバシー・メール送信・LINE 通知と連携などを確認します。
 
 ---
 

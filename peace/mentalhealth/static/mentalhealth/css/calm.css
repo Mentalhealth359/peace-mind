@@ -1595,6 +1595,48 @@ a.tile:hover .tile-arrow { transform: translateX(4px); }
     text-align: center;
 }
 
+/* 先生画面の「LINE連携」欄 */
+#line-link { scroll-margin-top: calc(var(--topbar-h) + 16px); }
+
+.line-pair {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 20px 24px;
+    align-items: center;
+}
+
+.line-pair[hidden] { display: none; }
+
+/* 読み取りやすいよう、QR の背景は必ず白にする */
+.line-qr {
+    line-height: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.line-guide p { margin: 0 0 12px; }
+.line-guide p:last-child { margin-bottom: 0; }
+.line-guide .line-code-label { margin-bottom: 0; color: var(--text-muted); font-size: 0.9rem; }
+
+.line-guide .line-code {
+    margin-bottom: 0;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: 0.16em;
+    font-variant-numeric: tabular-nums;
+}
+
+.line-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.line-actions form { margin: 0; }
+.btn[hidden] { display: none; }
+
+@media (max-width: 520px) {
+    .line-pair { grid-template-columns: 1fr; }
+    .line-qr { justify-self: center; }
+}
+
 .empty {
     color: var(--text-muted);
     text-align: center;

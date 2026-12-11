@@ -7,8 +7,9 @@ from .models import Teacher, Consultation, StressTip, Conversation, Message, Ide
 
 @admin.register(Teacher)
 class TeacherAdmin(admin.ModelAdmin):
-    list_display = ('name', 'position', 'department', 'email', 'user')
+    list_display = ('name', 'position', 'department', 'email', 'user', 'line_linked_at')
     search_fields = ('name', 'department', 'email')
+    readonly_fields = ('line_linked_at',)
 
 
 class MessageInline(admin.TabularInline):

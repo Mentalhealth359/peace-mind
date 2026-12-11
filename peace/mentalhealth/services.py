@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
+from .line_notify.notifier import notify_new_consultation
 from .mailer import send_mail
 from .models import Conversation, Message, StudentProfile, student_label_for
 
@@ -148,6 +149,8 @@ def notify_teacher_new_message(conversation):
         f"{body}\n\n{_absolute_url('mentalhealth:teacher_inbox')}\n",
         f"teacher_id={teacher.id}",
     )
+    # リンク先はメールと同じ受信箱にする（スレッドの URL には匿名コードが入り、外部に渡ってしまうため）
+    notify_new_consultation([teacher], _absolute_url('mentalhealth:teacher_inbox'))
 
 
 def notify_student_new_reply(conversation):

@@ -4,7 +4,7 @@
 from django.urls import path, reverse_lazy
 from django.utils.text import format_lazy
 from django.contrib.auth import views as auth_views
-from . import views
+from . import line_views, views
 from .forms import EmailAuthenticationForm
 
 urlpatterns = [
@@ -44,6 +44,14 @@ urlpatterns = [
     # 教員側：受信箱・返信
     path('soudan/teacher/', views.teacher_inbox_view, name='teacher_inbox'),
     path('soudan/teacher/<str:anonymous_code>/', views.teacher_thread_view, name='teacher_thread'),
+
+    # 教員側：LINE連携（操作できるのはログイン中の先生本人の分だけ）
+    path('soudan/teacher/line/code/', line_views.line_issue_code_view, name='line_issue_code'),
+    path('soudan/teacher/line/status/', line_views.line_status_view, name='line_status'),
+    path('soudan/teacher/line/unlink/', line_views.line_unlink_view, name='line_unlink'),
+
+    # LINE からの Webhook（署名で確認する）
+    path('line/webhook', line_views.line_webhook_view, name='line_webhook'),
 
     # 管理者・カウンセラー専用：危機対応時の本人特定
     path('soudan/reveal/<str:anonymous_code>/', views.reveal_identity_view, name='reveal_identity'),

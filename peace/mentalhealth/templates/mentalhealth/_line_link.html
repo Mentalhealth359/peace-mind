@@ -1,0 +1,57 @@
+{% load i18n %}
+{% comment %}
+先生画面の「LINE連携」欄。line は line_notify.linking.panel_data が作る dict。
+qr_svg は segno が作った SVG で、外から入力された値は含まない。
+{% endcomment %}
+<section class="card" id="line-link" aria-labelledby="line-link-heading">
+    <h2 id="line-link-heading">{% translate 'LINE連携' %}</h2>
+    {% if line.state == 'linked' %}
+        {% if line.is_paused %}
+            <div class="notice notice--warm">{% translate '現在、LINE通知は停止中です。相談の通知はメールだけに届きます。' %}</div>
+        {% endif %}
+        <dl class="info-list">
+            <div>
+                <dt>{% translate '状態' %}</dt>
+                <dd>{% translate '連携済み' %}</dd>
+            </div>
+            <div>
+                <dt>{% translate '連携日時' %}</dt>
+                <dd>{{ line.linked_at|date:"SHORT_DATETIME_FORMAT" }}</dd>
+            </div>
+        </dl>
+        <form method="post" action="{% url 'mentalhealth:line_unlink' %}" class="line-actions">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--ghost btn--small">{% translate '連携を解除' %}</button>
+        </form>
+        <p class="fineprint">{% translate '解除すると、相談の通知はメールだけになります。' %}</p>
+    {% elif line.state == 'unavailable' %}
+        <p class="section-lead">{% translate '現在、LINE連携は利用できません。相談の通知はメールで届きます。' %}</p>
+    {% else %}
+        <p class="section-lead">{% translate '相談が届いたことを、メールに加えてLINEでもお知らせします。相談の内容はLINEには送られません。' %}</p>
+        {% if line.state == 'pending' %}
+            <div class="line-pair" id="linePair" data-status-url="{% url 'mentalhealth:line_status' %}">
+                <div class="line-qr" role="img" aria-label="{% translate 'LINE公式アカウントのトークを開くQRコード' %}">{{ line.qr_svg|safe }}</div>
+                <div class="line-guide">
+                    <p>{% translate '友だち追加してコードを送信してください。スマートフォンでQRコードを読み取ると、コードが入力された状態でトークが開きます。' %}</p>
+                    <p class="line-code-label">{% translate '連携コード' %}</p>
+                    <p class="line-code" translate="no">{{ line.code }}</p>
+                    <p class="fineprint">{% blocktranslate trimmed with time=line.expires_at|date:"H:i" %}{{ time }} まで有効・1回だけ使えます{% endblocktranslate %}</p>
+                    <p><a href="{{ line.talk_url }}">{% translate 'このスマートフォンのLINEで開く' %}</a></p>
+                </div>
+            </div>
+            <div class="notice notice--warm" id="lineExpired" role="status" hidden>{% translate 'コードの有効期限が切れました。新しいコードを発行してください。' %}</div>
+            <div class="line-actions">
+                <a class="btn btn--small" id="lineReload" href="{% url 'mentalhealth:teacher_inbox' %}">{% translate '連携できたか確認する' %}</a>
+                <form method="post" action="{% url 'mentalhealth:line_issue_code' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn--ghost btn--small">{% translate '新しいコードを発行' %}</button>
+                </form>
+            </div>
+        {% else %}
+            <form method="post" action="{% url 'mentalhealth:line_issue_code' %}" class="line-actions">
+                {% csrf_token %}
+                <button type="submit" class="btn">{% translate '連携する' %}</button>
+            </form>
+        {% endif %}
+    {% endif %}
+</section>

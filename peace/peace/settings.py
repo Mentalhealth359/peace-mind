@@ -44,6 +44,20 @@ def _env_bool(name, default):
     return value.strip().lower() in ('1', 'true', 'yes', 'on')
 
 
+def _env_positive_float(name, default):
+    value = os.environ.get(name, '').strip()
+    if not value:
+        return default
+    try:
+        number = float(value)
+    except ValueError:
+        number = 0
+    if not 0 < number < float('inf'):
+        print(f"[設定] {name} には正の数を書いてください。{default} を使います。")
+        return default
+    return number
+
+
 # 本番設定を自分のPCで試すモード（python run.py prod --local が DJANGO_LOCAL=1 にする）。
 # localhost でのアクセスを許可し、HTTPS 用の設定を切る。インターネットに公開するときは使わない。
 LOCAL_TRIAL = IS_PRODUCTION and _env_bool('DJANGO_LOCAL', False)
@@ -249,6 +263,19 @@ SITE_BASE_URL = os.environ.get('SITE_BASE_URL', 'http://127.0.0.1:8000')
 
 
 # ==========================================
+# 先生への LINE 通知（mentalhealth/line_notify/）
+# ==========================================
+# 足りない設定があっても起動は止めない（LINE が使えないだけで、相談とメール通知は動く）。
+# 先生の LINE のユーザーIDはここでは扱わず、先生が画面から連携したときに DB に保存する。
+LINE_NOTIFY_ENABLED = _env_bool('LINE_NOTIFY_ENABLED', True)
+LINE_CHANNEL_ACCESS_TOKEN = os.environ.get('LINE_CHANNEL_ACCESS_TOKEN', '').strip()
+LINE_CHANNEL_SECRET = os.environ.get('LINE_CHANNEL_SECRET', '').strip()
+LINE_BOT_BASIC_ID = os.environ.get('LINE_BOT_BASIC_ID', '').strip()
+LINE_TIMEOUT_SEC = _env_positive_float('LINE_TIMEOUT_SEC', 5.0)
+LINE_API_HOST = 'https://api.line.me'   # テストで偽の API サーバーに差し替える
+
+
+# ==========================================
 # 匿名相談機能：フィールド暗号化キー
 # ==========================================
 # 学生の実名・連絡先メールなどをDBに保存する前に暗号化するための鍵。
@@ -328,5 +355,7 @@ LOGGING = {
     'root': {'handlers': ['console'], 'level': 'INFO' if IS_PRODUCTION else 'WARNING'},
     'loggers': {
         'django': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+        # LINE 通知を送らなかった理由（INFO）を、開発中にも見えるようにする
+        'mentalhealth.line_notify': {'level': 'INFO'},
     },
 }
