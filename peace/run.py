@@ -35,10 +35,12 @@ def setup_django(env_name):
     sys.path.insert(0, str(BASE_DIR))
     os.chdir(BASE_DIR)
     import django
+    from mentalhealth.mailer import MailConfigError, validate_mail_settings
     try:
         django.setup()
-    except RuntimeError as e:
-        # 本番の必須設定が足りないとき（settings.py が RuntimeError を出す）
+        validate_mail_settings()
+    except (RuntimeError, MailConfigError) as e:
+        # 必須の設定が足りないとき（本番の設定は settings.py、メールの設定は mailer.py が調べる）
         sys.exit(f"[エラー] {e}")
 
 

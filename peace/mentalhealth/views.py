@@ -1,6 +1,8 @@
+import secrets
+
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import login
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import SetPasswordForm
 from django.db.models import Count, Q
 from django.http import Http404
@@ -11,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .forms import CustomUserCreationForm, PasswordResetRequestForm
+from .line_notify.linking import panel_data as line_panel_data
 from .models import Conversation, IdentityAccessLog, Message, Teacher
 from .questionnaires import (
     ANXIETY_QUESTIONS,
@@ -35,6 +38,10 @@ from .services import (
 
 # パスワード再設定トークンを一時的に置いておくセッションキー
 RESET_TOKEN_SESSION_KEY = 'password_reset_token'
+
+
+def _too_long_error():
+    return _('メッセージは%(max)s文字以内で入力してください。') % {'max': Message.MAX_CONTENT_LENGTH}
 
 
 def index(request):
@@ -67,9 +74,31 @@ def takecare_view(request):
     return render(request, 'mentalhealth/takecare.html')
 
 
+# AIチャットで読み込む WebLLM（バージョン固定。aichat.html の importmap と合わせる）
+WEBLLM_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.87/lib/index.js'
+
+# AIチャットのページだけに付ける Content-Security-Policy。
+# 外部のスクリプト（WebLLM）を同じオリジンで動かすページなので、万一そのスクリプトが改ざんされても
+# 相談内容などを外部へ送りにくいよう、通信先をモデルの取得先（Hugging Face と GitHub）に限る。
+AICHAT_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'nonce-{nonce}' " + WEBLLM_SCRIPT_URL + " 'wasm-unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co "
+    "https://raw.githubusercontent.com; "
+    "worker-src 'self' blob:; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+)
+
+
 def aichat_view(request):
     """ブラウザ内完結のAIチャット（WebLLM）。サーバーには会話内容を一切送受信しない。"""
-    return render(request, 'mentalhealth/aichat.html')
+    nonce = secrets.token_urlsafe(16)
+    response = render(request, 'mentalhealth/aichat.html', {'csp_nonce': nonce})
+    response['Content-Security-Policy'] = AICHAT_CSP.format(nonce=nonce)
+    return response
 
 
 def _safe_next(request):
@@ -150,6 +179,8 @@ def soudan_page(request):
             error = _('相談したい先生を選んでください。')
         elif not message_text:
             error = _('メッセージを入力してください。')
+        elif len(message_text) > Message.MAX_CONTENT_LENGTH:
+            error = _too_long_error()
         else:
             try:
                 check_student_rate_limit(student)
@@ -194,6 +225,8 @@ def soudan_thread_view(request, anonymous_code):
         message_text = (request.POST.get('message') or '').strip()
         if not message_text:
             error = _('メッセージを入力してください。')
+        elif len(message_text) > Message.MAX_CONTENT_LENGTH:
+            error = _too_long_error()
         else:
             try:
                 check_student_rate_limit(conversation.student)
@@ -221,6 +254,7 @@ def soudan_thread_view(request, anonymous_code):
 # ==========================================
 # 教員側：受信箱・返信
 # ==========================================
+@never_cache   # LINE の連携コードが出るので、ブラウザに残さない
 @login_required
 def teacher_inbox_view(request):
     if not hasattr(request.user, 'teacher_profile'):
@@ -232,6 +266,7 @@ def teacher_inbox_view(request):
         'teacher_name': teacher.name,
         'teacher_position': teacher.position,
         'conversations': teacher_inbox_items(teacher),
+        'line': line_panel_data(teacher),
     })
 
 
@@ -248,6 +283,8 @@ def teacher_thread_view(request, anonymous_code):
         message_text = (request.POST.get('message') or '').strip()
         if not message_text:
             error = _('メッセージを入力してください。')
+        elif len(message_text) > Message.MAX_CONTENT_LENGTH:
+            error = _too_long_error()
         else:
             post_teacher_message(conversation, message_text)
             return redirect('mentalhealth:teacher_thread', anonymous_code=conversation.anonymous_code)
@@ -267,6 +304,7 @@ def teacher_thread_view(request, anonymous_code):
 # 管理者・カウンセラー専用：危機対応時の本人特定（監査ログ付き）
 # ==========================================
 @staff_member_required
+@permission_required('mentalhealth.reveal_identity', raise_exception=True)
 def reveal_identity_view(request, anonymous_code):
     conversation = get_object_or_404(Conversation.objects.select_related('student', 'teacher'), anonymous_code=anonymous_code)
     revealed = None

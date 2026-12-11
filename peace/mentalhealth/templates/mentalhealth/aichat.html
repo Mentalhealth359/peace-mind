@@ -60,8 +60,23 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module">
-  import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+{% comment %}
+WebLLM はバージョンを固定し、内容のハッシュ（integrity）が一致したときだけ読み込む。
+バージョンを上げるときは、URL と integrity を両方書き換え、views.py の WEBLLM_SCRIPT_URL も合わせる。
+integrity の作り方: curl -sL <URL> | openssl dgst -sha384 -binary | openssl base64 -A
+{% endcomment %}
+<script type="importmap" nonce="{{ csp_nonce }}">
+{
+  "imports": {
+    "@mlc-ai/web-llm": "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.87/lib/index.js"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.87/lib/index.js": "sha384-BQFxeqYn6R1HO0vdIfH+y2gBCt0R+U5E6Ke4p20a48S4GbBXJ+AKDNQy/CD5uRsq"
+  }
+}
+</script>
+<script type="module" nonce="{{ csp_nonce }}">
+  import * as webllm from "@mlc-ai/web-llm";
 
   // ── モデル ─────────────────────────────────────────────
   // すぐに話しはじめられるよう、WebLLM公式の中でいちばん軽いQwenモデルだけを使う。

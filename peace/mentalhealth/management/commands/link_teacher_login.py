@@ -39,6 +39,14 @@ class Command(BaseCommand):
         if teacher.user_id:
             raise CommandError(f"{teacher.name} には既にログインアカウント（{teacher.user.username}）が紐付いています。")
 
+        # 同じメールアドレスのユーザーが別にいると、メールアドレスでのログインもパスワード再設定も
+        # できなくなる（EmailBackend はメールアドレスが一意に決まるユーザーしか通さない）。先に止める。
+        if User.objects.filter(email__iexact=teacher_email).exclude(username=username).exists():
+            raise CommandError(
+                "このメールアドレスは別のユーザーが既に使っています。"
+                "そのユーザーが本人のものか確認し、不要なら無効化してから実行してください。"
+            )
+
         user, created = User.objects.get_or_create(username=username, defaults={'email': teacher_email})
         if not created and hasattr(user, 'teacher_profile'):
             raise CommandError(f"ユーザー '{username}' は既に別のTeacherに紐付いています。")

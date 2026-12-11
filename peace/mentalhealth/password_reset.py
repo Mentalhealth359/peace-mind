@@ -16,12 +16,12 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
+from .mailer import send_mail
 from .models import PasswordResetAttempt, PasswordResetToken
 
 logger = logging.getLogger(__name__)
@@ -109,11 +109,9 @@ def _send_reset_email(to_email: str, reset_url: str, language: str | None = None
         ) % {'minutes': minutes}
     try:
         send_mail(
+            to=to_email,
             subject=subject,
-            message=f"{intro}\n\n{reset_url}\n\n{outro}\n",
-            from_email=None,
-            recipient_list=[to_email],
-            fail_silently=False,
+            body_text=f"{intro}\n\n{reset_url}\n\n{outro}\n",
         )
     except Exception:
         logger.exception("Failed to send password reset email")

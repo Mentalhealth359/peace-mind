@@ -50,7 +50,7 @@
     </main>
     {% block footer %}{% endblock %}
     {% block bottom_nav %}{% include 'mentalhealth/_bottom_nav.html' %}{% endblock %}
-    <script>
+    <script{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>
     // 言語・アカウントメニューの外側をタップしたら閉じる
     document.addEventListener('click', function (e) {
         document.querySelectorAll('details.account-menu[open]').forEach(function (d) {

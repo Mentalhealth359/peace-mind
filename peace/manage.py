@@ -15,6 +15,13 @@ def main():
             "available on your PYTHONPATH environment variable? Did you "
             "forget to activate a virtual environment?"
         ) from exc
+    if sys.argv[1:2] == ['runserver']:
+        # wsgi.py の確認だけでは、自動リロードが待機してプロセスが残るので、起動の前に止める
+        from mentalhealth.mailer import MailConfigError, validate_mail_settings
+        try:
+            validate_mail_settings()
+        except MailConfigError as error:
+            sys.exit(f"[エラー] {error}")
     execute_from_command_line(sys.argv)
 
 if __name__ == '__main__':

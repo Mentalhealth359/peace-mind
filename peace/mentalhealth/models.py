@@ -40,6 +40,9 @@ class Teacher(models.Model):
         related_name='teacher_profile',
         verbose_name="ログインアカウント",
     )
+    # 先生が画面から連携したときに、Webhook で受け取った値を保存する（手では入力しない）
+    line_user_id = models.CharField("LINEユーザーID", max_length=64, null=True, blank=True, unique=True, editable=False)
+    line_linked_at = models.DateTimeField("LINE連携日時", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "先生・担当者"
@@ -162,6 +165,9 @@ class Message(models.Model):
         related_name='messages',
         verbose_name="スレッド",
     )
+    # 1件のメッセージの最大文字数（views.py で投稿時に確認する）
+    MAX_CONTENT_LENGTH = 4000
+
     sender_role = models.CharField("送信者", max_length=10, choices=SENDER_CHOICES)
     content = models.TextField("本文")
     is_read = models.BooleanField("既読", default=False)
@@ -205,6 +211,10 @@ class IdentityAccessLog(models.Model):
         verbose_name = "本人特定アクセス監査ログ"
         verbose_name_plural = "本人特定アクセス監査ログ一覧"
         ordering = ['-accessed_at']
+        permissions = [
+            # 本人特定（実名の照会）を許可する専用の権限。is_staff だけでは照会できない。
+            ('reveal_identity', '匿名相談の学生の本人情報を照会できる'),
+        ]
 
     def __str__(self):
         return f"{self.accessed_by} -> {self.conversation.anonymous_code} @ {self.accessed_at}"
@@ -250,6 +260,56 @@ class PasswordResetAttempt(models.Model):
     class Meta:
         verbose_name = "パスワード再設定リクエスト履歴"
         verbose_name_plural = "パスワード再設定リクエスト履歴"
+
+
+class LoginFailure(models.Model):
+    """
+    ログイン失敗の記録（総当たり対策のロック判定用。login_throttle.py 参照）。
+    ログインIDそのものは保存せず、鍵付きハッシュだけを持つ。
+    """
+    login_hash = models.CharField(max_length=64, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "ログイン失敗履歴"
+        verbose_name_plural = "ログイン失敗履歴"
+
+
+# ==========================================
+# LINE 連携（line_notify/linking.py）
+# ==========================================
+class LineLinkCode(models.Model):
+    """先生と LINE アカウントを連携するための、1回限りの6桁コード。"""
+    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name='line_link_codes', verbose_name="先生")
+    code = models.CharField("コード", max_length=6)
+    expires_at = models.DateTimeField("有効期限")
+    # 使われた日時。新しいコードの発行などで無効にしたときも、その日時を入れる
+    used_at = models.DateTimeField("使用・無効化日時", null=True, blank=True)
+    created_at = models.DateTimeField("発行日時", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "LINE連携コード"
+        verbose_name_plural = "LINE連携コード一覧"
+        constraints = [
+            # 2人の先生が同時に同じ数字を持つと、別の先生と連携してしまうため
+            models.UniqueConstraint(
+                fields=['code'], condition=models.Q(used_at__isnull=True), name='uniq_unused_line_link_code',
+            ),
+        ]
+
+    def __str__(self):
+        return f"LineLinkCode(teacher_id={self.teacher_id}, expires_at={self.expires_at})"
+
+
+class LineLinkFailure(models.Model):
+    """連携コードの照合失敗の記録（総当たり対策）。LINE のユーザーIDは保存せず、鍵付きハッシュだけを持つ。"""
+    line_user_hash = models.CharField(max_length=64, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "LINE連携の失敗履歴"
+        verbose_name_plural = "LINE連携の失敗履歴"
 
 # ==========================================
 # 3. 相談データ（Teacherを使ったあとに書く）

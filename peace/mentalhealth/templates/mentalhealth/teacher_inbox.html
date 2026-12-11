@@ -1,5 +1,5 @@
 {% extends 'mentalhealth/_calm_base.html' %}
-{% load i18n %}
+{% load calm_static i18n %}
 {% block title %}{% translate '相談受信箱' %}{% endblock %}
 {% block back %}{% include 'mentalhealth/_back.html' with url_name='mentalhealth:index_page' label='ホームに戻る' %}{% endblock %}
 {% block content %}
@@ -33,4 +33,7 @@
         {% endfor %}
     </ul>
 </section>
+
+{% include 'mentalhealth/_line_link.html' %}
 {% endblock %}
+{% block scripts %}{% if line.state == 'pending' %}<script src="{% static_v 'mentalhealth/js/line_link.js' %}"></script>{% endif %}{% endblock %}

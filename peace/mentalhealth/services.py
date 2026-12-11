@@ -6,12 +6,13 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
+from .line_notify.notifier import notify_new_consultation
+from .mailer import send_mail
 from .models import Conversation, Message, StudentProfile, student_label_for
 
 logger = logging.getLogger(__name__)
@@ -97,7 +98,7 @@ def post_teacher_message(conversation, content):
 # ==========================================
 # 通知メール
 # ==========================================
-# 通知メールは必ずシステムのアドレス(DEFAULT_FROM_EMAIL)から、宛先1人だけに送る。
+# 通知メールは必ずシステムのアドレス(MAIL_FROM)から、宛先1人だけに送る。
 # Reply-To/CC は付けず、本文にも相手のメールアドレス・氏名・匿名コード・相談内容を入れない。
 # （メール自体が漏洩・誤送信されても何もわからないようにするため）
 
@@ -121,15 +122,13 @@ def _claim_notification_slot(conversation, field):
 def _send_notification(to_email, subject, body, log_context):
     try:
         send_mail(
+            to=to_email,
             subject=subject,
-            message=body,
-            from_email=None,
-            recipient_list=[to_email],
-            fail_silently=False,
+            body_text=body,
         )
     except Exception:
         # 通知メールの失敗で「メッセージを送れない」事態は避けたいので落とさないが、
-        # 原因調査ができるよう必ずログに残す（fail_silently=Trueだと何も残らず追えなくなる）。
+        # 原因調査ができるよう必ずログに残す。
         logger.exception("Failed to send notification email (%s)", log_context)
 
 
@@ -150,6 +149,8 @@ def notify_teacher_new_message(conversation):
         f"{body}\n\n{_absolute_url('mentalhealth:teacher_inbox')}\n",
         f"teacher_id={teacher.id}",
     )
+    # リンク先はメールと同じ受信箱にする（スレッドの URL には匿名コードが入り、外部に渡ってしまうため）
+    notify_new_consultation([teacher], _absolute_url('mentalhealth:teacher_inbox'))
 
 
 def notify_student_new_reply(conversation):
