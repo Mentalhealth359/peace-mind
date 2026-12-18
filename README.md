@@ -6,9 +6,68 @@
 - **セルフケア**：呼吸ガイドなどのセルフケアページ
 - **AI チャット**：ブラウザの中だけで動く AI（WebLLM / Qwen2.5-0.5B）。会話内容はサーバーに送られない
 - **教員への匿名相談**：学生は匿名コード（例 `学生 #A3F9C2E1`）のまま先生とやり取りできる
-- **多言語対応**：日本語・英語・ネパール語・ベトナム語・中国語（簡体）・韓国語・ミャンマー語・インドネシア語
+- **多言語対応**：日本語と英語。言語メニューにはネパール語・ベトナム語・中国語（簡体）・韓国語・ミャンマー語・インドネシア語もあるが、翻訳がまだないので日本語で表示される
 
 アカウントが必要なのは匿名相談だけです。それ以外の機能はログインしなくても使えます。
+
+---
+
+## 動かし方
+
+Python 3.11 以上で動きます（3.12 でテスト済み）。
+
+```bash
+cd peace-mind/peace
+
+# 1. 仮想環境を作ってライブラリを入れる
+python -m venv .venv
+source .venv/bin/activate        # Windows は .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 2. 設定ファイルを作り、下の「.env で書き換える所」の 2 行を直す（必須）
+cp .env.example .env             # Windows のコマンドプロンプトは copy .env.example .env
+
+# 3. データベースを作り、管理者アカウントを作る（/admin/ に入るため・最初の 1 回だけ）
+python manage.py migrate
+python manage.py createsuperuser
+
+# 4. 開発用のダミーデータを入れる（学生・教員・スタッフのテスト用アカウントと、架空の相談）
+python manage.py seed_dev_data              # パスワードはランダムに作られて最後に表示される
+#   python manage.py seed_dev_data --password <好きなパスワード>  でもよい
+
+# 5. 開発サーバーを起動（データベースの更新も自動で行う）
+python run.py dev
+```
+
+**`.env` で書き換える所（開発用）**
+
+```bash
+MAIL_BACKEND=console
+DJANGO_ALLOWED_HOSTS=
+```
+
+- `MAIL_BACKEND=console`：メールを送らず、本文をターミナルに表示します。
+- `DJANGO_ALLOWED_HOSTS=`：空にします。ひな形の `example.com` のままだと、どのページも `400 Bad Request` になります。
+
+2 回目からは、仮想環境を有効にして `python run.py dev` を実行するだけです。止めるときは Ctrl+C を押します。
+
+`seed_dev_data` が作るアカウント（メールアドレスはすべて `example.test` のダミー）:
+
+| ロール | ログイン | 入れる画面 |
+|---|---|---|
+| 学生 | `student1@example.test` / `student2@example.test` | `/soudan/`（相談） |
+| 教員 | `teacher1@example.test` / `teacher2@example.test` | `/soudan/teacher/`（受信箱） |
+| スタッフ | `/admin/` にユーザー名 `counselor` | 管理画面・本人確認（`reveal_identity` 権限つき。superuser ではない） |
+
+`seed_dev_data` は開発環境（`DEBUG=True`）でしか動きません。実在の人の名前・メールアドレス・相談内容は、開発用のデータにも使わないでください。
+
+ブラウザで http://127.0.0.1:8000/ を開きます。`python manage.py runserver` でも今までどおり起動できます。
+
+- 仮想環境は OS ごとに作ります。Windows で作ったものは WSL / Linux では動きません。
+- 初めて起動したとき、`field_encryption.key` が自動で作られます。**消すと、保存済みの学生情報が読めなくなります。**
+- `.env` に必須のメール設定がないと、足りない変数名を表示して起動を止めます。`.env.example` のダミー値のままなら起動できますが、メールは送られず、失敗したことがターミナルのログに出ます。SES なしでメールの本文を見たいときは、「[開発中にメールの本文を見る](#開発中にメールの本文を見る)」を参照してください。
+
+使っている技術、外部サービス、保存する情報は [peace/README.md](peace/README.md#使っている技術と情報) にまとめています。
 
 ---
 
@@ -50,18 +109,21 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
         ├── line_views.py    ← LINE 連携の画面操作と、LINE からの Webhook の入口
         ├── questionnaires.py← セルフチェックの質問文と選択肢
         ├── auth_backends.py ← メールアドレスでログインするための仕組み
+        ├── login_throttle.py← ログイン失敗が続いたときの一時ロック
         ├── crypto.py        ← 暗号化・復号
         ├── fields.py        ← 暗号化して保存する DB フィールド
         ├── i18n_extract.py  ← 翻訳漏れチェック用（テストから使う）
         ├── admin.py         ← 管理画面（/admin/）の設定
-        ├── tests.py         ← 自動テスト
+        ├── tests*.py        ← 自動テスト（全体・LINE・メール）
         ├── management/commands/
         │   ├── compile_translations.py ← 翻訳ファイル .po → .mo の変換
         │   ├── link_teacher_login.py   ← 教員のログインアカウント発行
+        │   ├── seed_dev_data.py        ← 開発用のダミーデータを入れる
+        │   ├── seed_teachers.py        ← 教員をまとめて登録する
         │   └── send_test_mail.py       ← テストメールを 1 通だけ送る
         ├── migrations/      ← DB の変更履歴（0004・0005 は教員の初期データ）
         ├── templates/mentalhealth/  ← HTML（_ で始まるものは部品）
-        ├── static/mentalhealth/     ← css/ js/ photo/
+        ├── static/mentalhealth/     ← css/calm.css、js/、photo/、favicon.svg
         ├── templatetags/calm_static.py ← CSS/JS の URL に更新時刻を付けるタグ
         └── locale/en/LC_MESSAGES/   ← 英語の翻訳ファイル
 ```
@@ -74,50 +136,6 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
 | `peace-mind/peace/` | Django プロジェクト。**`manage.py` があるのでコマンドはここで実行** |
 | `peace-mind/peace/peace/` | 設定ファイル置き場（`settings.py`, `urls.py`） |
 | `peace-mind/peace/mentalhealth/` | アプリ本体。**機能を直すときはほぼここ** |
-
----
-
-## 動かし方
-
-Python 3.11 以上で動きます（3.12 でテスト済み）。
-
-```bash
-cd peace-mind/peace
-
-# 1. 仮想環境を作ってライブラリを入れる
-python -m venv .venv
-source .venv/bin/activate        # Windows は .venv\Scripts\activate
-pip install -r requirements.txt
-
-# 2. 設定ファイルを作る（必須。開発中は MAIL_BACKEND=console に書き換えると、メールの本文をターミナルで見られる）
-cp .env.example .env
-
-# 3. データベースを作り、管理者アカウントを作る（/admin/ に入るため・最初の 1 回だけ）
-python manage.py migrate
-python manage.py createsuperuser
-
-# 4. 開発用のダミーデータを入れる（学生・教員・スタッフのテスト用アカウントと、架空の相談）
-python manage.py seed_dev_data              # パスワードはランダムに作られて最後に表示される
-#   python manage.py seed_dev_data --password <好きなパスワード>  でもよい
-
-# 5. 開発サーバーを起動（データベースの更新も自動で行う）
-python run.py dev
-```
-
-`seed_dev_data` が作るアカウント（メールアドレスはすべて `example.test` のダミー）:
-
-| ロール | ログイン | 入れる画面 |
-|---|---|---|
-| 学生 | `student1@example.test` / `student2@example.test` | `/soudan/`（相談） |
-| 教員 | `teacher1@example.test` / `teacher2@example.test` | `/soudan/teacher/`（受信箱） |
-| スタッフ | `/admin/` にユーザー名 `counselor` | 管理画面・本人確認（`reveal_identity` 権限つき。superuser ではない） |
-
-`seed_dev_data` は開発環境（`DEBUG=True`）でしか動きません。実在の人の名前・メールアドレス・相談内容は、開発用のデータにも使わないでください。
-
-ブラウザで http://127.0.0.1:8000/ を開きます。`python manage.py runserver` でも今までどおり起動できます。
-
-- 初めて起動したとき、`field_encryption.key` が自動で作られます。**消すと、保存済みの学生情報が読めなくなります。**
-- `.env` に必須のメール設定がないと、足りない変数名を表示して起動を止めます。`.env.example` のダミー値のままなら起動できますが、メールは送られず、失敗したことがターミナルのログに出ます。SES なしでメールの本文を見たいときは、「[開発中にメールの本文を見る](#開発中にメールの本文を見る)」を参照してください。
 
 ---
 
@@ -149,7 +167,7 @@ python run.py dev
 |---|---|---|
 | `DEBUG` | True | False（エラーの詳細は画面に出さない） |
 | `SECRET_KEY` | ファイルに書かれた開発用の値 | 環境変数 `DJANGO_SECRET_KEY`（必須） |
-| 公開するドメイン | 制限なし（localhost） | 環境変数 `DJANGO_ALLOWED_HOSTS`（必須） |
+| 公開するドメイン | `DJANGO_ALLOWED_HOSTS` が空なら localhost だけ | 環境変数 `DJANGO_ALLOWED_HOSTS`（必須） |
 | 暗号化キー | なければ `field_encryption.key` を自動作成 | 環境変数 `FIELD_ENCRYPTION_KEY`（必須） |
 | CSS / JS の配信 | runserver | WhiteNoise（ファイル名にハッシュを付けて圧縮） |
 | HTTPS | なし | HTTP → HTTPS へ転送、Cookie は HTTPS のみ、HSTS |
@@ -195,6 +213,7 @@ python run.py prod
 |---|---|---|
 | `/` | トップページ | 不要 |
 | `/stress/` `/depression/` `/anxiety/` | セルフチェック | 不要 |
+| `/anxiety/result/` | 不安チェックの結果 | 不要 |
 | `/takecare/` | セルフケア | 不要 |
 | `/aichat/` | AI チャット（ブラウザ内で完結） | 不要 |
 | `/signup/` `/login/` `/logout/` | 学生の登録・ログイン（メールアドレスで） | — |
@@ -217,13 +236,14 @@ python run.py prod
 ```
 学生 ──(匿名コードだけが見える)──▶ 教員
   │
-  └─ 本名・連絡先・学籍番号は暗号化して保存（StudentProfile）
+  └─ 本名・連絡先・学籍番号は暗号化して保存する作り（StudentProfile）
        └─ 見られるのは管理者が /soudan/reveal/ で理由を書いたときだけ
           → 誰がいつ見たかを IdentityAccessLog に記録（このログは消せない）
 ```
 
 - 学生 1 人と先生 1 人の組み合わせにつき、スレッドは 1 本です（`Conversation`）。
 - 先生側の画面とメールには、学生の身元につながる情報を渡さないように作られています（`services.teacher_inbox_items` など）。
+- **今は、本名・連絡先・学籍番号を入力する画面がありません。** 普通に登録した学生を本人確認の画面で照会しても、3 つとも「未登録」になります。登録時のメールアドレスは Django のユーザー（`/admin/` の「ユーザー」）にありますが、本人確認の画面には出ません。緊急時の対応に使う前に、どう確認するかを決めてください。
 - 学生の連続送信は 10 分間に 8 通まで。通知メールは同じスレッドで 15 分に 1 通までです（`services.py` の先頭で変更できます）。
 
 ### 教員アカウントの作り方
@@ -264,7 +284,7 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 | `Teacher` | 相談先の先生。`user` でログインアカウントと紐付く。LINE のユーザーIDと連携日時も持つ |
 | `LineLinkCode` | LINE 連携用の 6 桁コード（10 分・1 回限り） |
 | `LineLinkFailure` | 連携コードの間違いの記録。同じ LINE アカウントが 10 分間に 5 回間違えると、照合を一時的に止める |
-| `StudentProfile` | 学生の本当の身元（本名・メール・学籍番号は暗号化）と表示言語 |
+| `StudentProfile` | 学生の本当の身元（本名・メール・学籍番号。暗号化するが、今は登録画面から入らない）と表示言語 |
 | `Conversation` | 相談スレッド。匿名コード（`STU-xxxxxxxx`）を持つ |
 | `Message` | スレッド内のメッセージ |
 | `IdentityAccessLog` | 本人確認をした記録 |
@@ -291,11 +311,14 @@ python manage.py link_teacher_login <教員のメールアドレス> <ユーザ�
 | `FIELD_ENCRYPTION_KEY` | 学生情報の暗号化キー。開発中は省略可（`field_encryption.key` を自動で作る）。**本番では必須** |
 | `DJANGO_ENV` | `production` で本番設定。`run.py` が自動で設定するので、普段は書かなくてよい |
 | `DJANGO_SECRET_KEY` | 本番の秘密鍵（本番では必須） |
-| `DJANGO_ALLOWED_HOSTS` | 公開するドメイン。カンマ区切り（本番では必須） |
+| `DJANGO_ALLOWED_HOSTS` | 公開するドメイン。カンマ区切り（本番では必須。**開発中は空にする**） |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://example.com` のようにスキーム付きで書く |
 | `DJANGO_HTTPS` | 本番で HTTPS 用の設定を使うか（既定 `1`） |
 | `DJANGO_HSTS_SECONDS` | HSTS の秒数（既定 `3600`） |
-| `WAITRESS_TRUSTED_PROXY` | 前段のリバースプロキシの IP |
+| `DJANGO_HSTS_INCLUDE_SUBDOMAINS` | HSTS をサブドメインにも広げるか（既定 `0`） |
+| `PORT` | `run.py` で使うポート番号（既定 `8000`。`--port` が優先。`.env` ではなく OS の環境変数で指定する） |
+| `WAITRESS_HOST` | 本番サーバーが待ち受けるアドレス（既定 `127.0.0.1`。普段は変えない） |
+| `WAITRESS_TRUSTED_PROXY` | cloudflared が接続してくる IP（既定 `127.0.0.1`） |
 | `TEACHERS_SEED_FILE` | `seed_teachers` で読み込む教員データの JSON（リポジトリの外に置く） |
 
 ---
@@ -424,7 +447,7 @@ pre-commit run --all-files        # （任意）今あるファイルを一度�
 ## 翻訳
 
 - 翻訳する文は、テンプレートでは `{% translate %}`、Python では `_()`、JS では `gettext()` で書きます。
-- 翻訳ファイルは `mentalhealth/locale/<言語>/LC_MESSAGES/django.po`（JS 用は `djangojs.po`）です。今あるのは英語だけです。
+- 翻訳ファイルは `mentalhealth/locale/<言語>/LC_MESSAGES/django.po`（JS 用は `djangojs.po`）です。今あるのは英語だけで、ほかの言語を選ぶと日本語で表示されます。
 - `.po` を直したら、次のコマンドで `.mo` を作り直してからサーバーを再起動します。GNU gettext がなくても動きます。
 
 ```bash
