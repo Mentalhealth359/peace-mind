@@ -4,7 +4,6 @@
 {% block back %}{% include 'mentalhealth/_back.html' with url_name='mentalhealth:index_page' label='ホームに戻る' %}{% endblock %}
 {% block content %}
 <div class="page-head">
-    <span class="page-icon tone-sage"><span class="material-symbols-outlined" aria-hidden="true">inbox</span></span>
     <h1 class="page-title">{% translate '相談受信箱' %}</h1>
     <p class="page-lead">{% blocktranslate trimmed with name=teacher_name position=teacher_position %}{{ name }} {{ position }} 様{% endblocktranslate %}</p>
 </div>

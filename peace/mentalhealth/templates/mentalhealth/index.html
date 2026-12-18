@@ -3,7 +3,7 @@
 {% block title %}{% translate 'ホーム' %}{% endblock %}
 {% block content %}
 
-<section class="hero rise">
+<section class="hero">
     <div>
         <p class="eyebrow" id="greeting">{% translate 'こんにちは' %}</p>
         <h1 class="display">{% blocktranslate trimmed %}ここは、あなたが<br><em>ひと息</em>つける場所。{% endblocktranslate %}</h1>
@@ -44,12 +44,12 @@
     </section>
 </section>
 
-<aside class="today-word rise" style="--d:1" aria-label="{% translate '今日のことば' %}">
+<aside class="today-word" aria-label="{% translate '今日のことば' %}">
     <span class="today-word-label">{% translate '今日のことば' %}</span>
     <p class="today-word-text" id="todayWord">{% translate 'がんばれない日があっても、あなたの価値は変わりません。' %}</p>
 </aside>
 
-<section class="card mood rise" style="--d:2" id="mood" aria-labelledby="mood-heading"
+<section class="card mood" id="mood" aria-labelledby="mood-heading"
          data-soudan-url="{% url 'mentalhealth:soudan_page' %}"
          data-ai-url="{% url 'mentalhealth:aichat_page' %}"
          data-takecare-url="{% url 'mentalhealth:takecare_page' %}"
@@ -72,8 +72,6 @@
 
     <div class="bento">
         <div class="tile tile--check">
-            <span class="material-symbols-outlined tile-deco" aria-hidden="true">favorite</span>
-            <span class="tile-kicker">CHECK</span>
             <span class="tile-title">{% translate '気持ちを、たしかめる' %}</span>
             <span class="tile-desc">{% translate 'いくつかの質問に答えるだけ。今の自分の状態を、そっとのぞいてみましょう。回答は保存されません。' %}</span>
             <div class="tile-links">
@@ -96,8 +94,6 @@
         </div>
 
         <a class="tile tile--talk" href="{% url 'mentalhealth:soudan_page' %}">
-            <span class="material-symbols-outlined tile-deco" aria-hidden="true">forum</span>
-            <span class="tile-kicker">TALK</span>
             <span class="tile-title">{% translate '先生・カウンセラーに相談' %}</span>
             <span class="tile-desc">{% translate '匿名でメッセージを送れます。名前やメールアドレスは先生に見えません。' %}</span>
             {% if not user.is_authenticated %}<span class="tile-tag"><span class="material-symbols-outlined" aria-hidden="true">person_add</span>{% translate 'アカウント登録が必要です' %}</span>{% endif %}
@@ -105,16 +101,12 @@
         </a>
 
         <a class="tile tile--ai" href="{% url 'mentalhealth:aichat_page' %}">
-            <span class="material-symbols-outlined tile-deco" aria-hidden="true">chat_bubble</span>
-            <span class="tile-kicker">AI</span>
             <span class="tile-title">{% translate 'AIに話す' %}</span>
             <span class="tile-desc">{% translate '会話はこの端末の中だけ。' %}</span>
             <span class="tile-arrow"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
         </a>
 
         <a class="tile tile--care" href="{% url 'mentalhealth:takecare_page' %}">
-            <span class="material-symbols-outlined tile-deco" aria-hidden="true">spa</span>
-            <span class="tile-kicker">CARE</span>
             <span class="tile-title">{% translate 'セルフケア' %}</span>
             <span class="tile-desc">{% translate '今日からできる小さなこと。' %}</span>
             <span class="tile-arrow"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
