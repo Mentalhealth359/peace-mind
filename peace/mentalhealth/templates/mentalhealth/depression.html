@@ -1,5 +1,5 @@
 {% extends 'mentalhealth/_calm_base.html' %}
-{% load static calm_static i18n %}
+{% load static calm_static i18n help_contacts %}
 {% block title %}{% translate '気分の落ち込みチェック' %}{% endblock %}
 {% block main_class %}calm-main--reading{% endblock %}
 {% block back %}{% include 'mentalhealth/_back.html' with url_name='mentalhealth:index_page' label='ホームに戻る' %}{% endblock %}
@@ -26,6 +26,8 @@
 </section>
 {% endblock %}
 {% block scripts %}
+{% help_contacts as contacts %}
+<template id="hotlineNumber"><a href="tel:{{ contacts.yorisoi|cut:'-' }}">{{ contacts.yorisoi }}</a>（{% include 'mentalhealth/_yorisoi_note.html' %}）</template>
 <script src="{% static_v 'mentalhealth/js/peace.js' %}"></script>
 <script src="{% static_v 'mentalhealth/js/depression.js' %}"></script>
 {% endblock %}

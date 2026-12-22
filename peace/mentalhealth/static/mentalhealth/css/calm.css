@@ -1503,6 +1503,31 @@ a.tile:hover { color: var(--text); border-color: var(--accent); }
     .chat-header .chat-end { padding: 8px 12px; }
 }
 
+/* AIチャットの相談先。スクロールしても上のバーの下に残し、いつでも見えるようにする */
+.contact-strip {
+    position: sticky;
+    top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+    z-index: 10;
+    max-width: 780px;
+    margin: 0 auto 12px;
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--warm);
+    border: 1px solid var(--warm-border);
+    font-size: 0.8rem;
+    line-height: 1.6;
+}
+
+.contact-strip-label { margin: 0; color: var(--warm-ink); font-weight: 700; }
+.contact-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.contact-strip a { color: var(--text); font-weight: 700; }
+.contact-strip .contact-strip-note { color: var(--text-muted); font-weight: 400; }
+
+/* 横向きのスマホでは、会話の場所を残すために固定しない */
+@media (max-height: 420px) {
+    .contact-strip { position: static; }
+}
+
 /* AIチャットの状態表示と設定 */
 .ai-status {
     max-width: 780px;
@@ -1524,6 +1549,10 @@ a.tile:hover { color: var(--text); border-color: var(--accent); }
     margin-top: 8px;
     accent-color: var(--accent);
 }
+
+.ai-model-note { margin: 6px 0 0; font-size: 0.8rem; color: var(--text-muted); }
+.ai-model-note:empty { display: none; }
+.ai-start { margin-top: 12px; }
 
 .ai-fallback-links {
     display: none;

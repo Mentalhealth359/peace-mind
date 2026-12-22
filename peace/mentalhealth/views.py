@@ -1,9 +1,11 @@
 import secrets
+from pathlib import Path
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.staticfiles import finders
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -11,6 +13,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from django.views.static import serve
 
 from .forms import CustomUserCreationForm, PasswordResetRequestForm
 from .line_notify.linking import panel_data as line_panel_data
@@ -74,30 +77,72 @@ def takecare_view(request):
     return render(request, 'mentalhealth/takecare.html')
 
 
-# AIチャットで読み込む WebLLM（バージョン固定。aichat.html の importmap と合わせる）
-WEBLLM_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.87/lib/index.js'
+# AIチャットで読み込む Transformers.js（バージョン固定。static/mentalhealth/aichat/models.js と合わせる）
+TRANSFORMERS_SCRIPT_URL = (
+    'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js'
+)
 
-# AIチャットのページだけに付ける Content-Security-Policy。
-# 外部のスクリプト（WebLLM）を同じオリジンで動かすページなので、万一そのスクリプトが改ざんされても
-# 相談内容などを外部へ送りにくいよう、通信先をモデルの取得先（Hugging Face と GitHub）に限る。
-AICHAT_CSP = (
+# AIチャットのページの Content-Security-Policy。
+# モデルの取得は Worker がするので、会話を表示するページ自体からは通信できないようにする。
+AICHAT_PAGE_CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'nonce-{nonce}' " + WEBLLM_SCRIPT_URL + " 'wasm-unsafe-eval'; "
+    "script-src 'self' 'nonce-{nonce}'; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src https://fonts.gstatic.com; "
     "img-src 'self' data:; "
-    "connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co "
-    "https://raw.githubusercontent.com; "
-    "worker-src 'self' blob:; "
+    "connect-src 'none'; worker-src 'self'; "
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 )
 
+# モデルを動かす Worker の Content-Security-Policy。
+# 外部のスクリプトを動かすので、万一それが改ざんされても相談内容を外部へ送りにくいよう、
+# 通信先をライブラリーとモデルの取得先に限る。
+# script-src の blob: は、integrity を確かめたライブラリーを読み込むために要る。
+AICHAT_WORKER_CSP = (
+    "default-src 'none'; "
+    "script-src 'self' blob: 'wasm-unsafe-eval'; "
+    "connect-src 'self' " + TRANSFORMERS_SCRIPT_URL + " "
+    "https://huggingface.co https://*.huggingface.co https://*.hf.co; "
+    "worker-src 'self' blob:"
+)
+
+# WASM を複数のスレッドで動かすには、ページと、そこで使う Worker の両方にこのヘッダーが要る。
+# Django の静的ファイル配信ではヘッダーを足せないので、Worker になるファイルだけ aichat_runtime_view で返す。
+AICHAT_ISOLATION_HEADERS = {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+}
+
+AICHAT_RUNTIME_FILES = {
+    'worker.js': 'mentalhealth/aichat/worker.js',
+    'repetition.js': 'mentalhealth/aichat/repetition.js',
+    'ort-wasm-simd-threaded.mjs': 'mentalhealth/aichat/ort/ort-wasm-simd-threaded.mjs',
+    'ort-wasm-simd-threaded.asyncify.mjs': 'mentalhealth/aichat/ort/ort-wasm-simd-threaded.asyncify.mjs',
+}
+
 
 def aichat_view(request):
-    """ブラウザ内完結のAIチャット（WebLLM）。サーバーには会話内容を一切送受信しない。"""
+    """ブラウザ内完結のAIチャット（Transformers.js）。サーバーには会話内容を一切送受信しない。"""
     nonce = secrets.token_urlsafe(16)
     response = render(request, 'mentalhealth/aichat.html', {'csp_nonce': nonce})
-    response['Content-Security-Policy'] = AICHAT_CSP.format(nonce=nonce)
+    response['Content-Security-Policy'] = AICHAT_PAGE_CSP.format(nonce=nonce)
+    for header, value in AICHAT_ISOLATION_HEADERS.items():
+        response[header] = value
+    return response
+
+
+def aichat_runtime_view(request, name):
+    """AIチャットの Worker として動くファイルを、専用のヘッダーを付けて返す。"""
+    if name not in AICHAT_RUNTIME_FILES:
+        raise Http404
+    path = Path(finders.find(AICHAT_RUNTIME_FILES[name]))
+    response = serve(request, path.name, document_root=path.parent)
+    # Windows では .js / .mjs の種類が正しく判定されないことがあるため、明示する
+    response['Content-Type'] = 'text/javascript; charset=utf-8'
+    response['Cache-Control'] = 'no-cache'
+    response['Content-Security-Policy'] = AICHAT_WORKER_CSP
+    for header, value in AICHAT_ISOLATION_HEADERS.items():
+        response[header] = value
     return response
 
 

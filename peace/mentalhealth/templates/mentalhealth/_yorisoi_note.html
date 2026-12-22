@@ -1,0 +1,3 @@
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}{% comment %}
+よりそいホットラインの受付時間。24時間なのは日本語だけで、外国語ライン（2番）は毎日10〜22時。
+{% endcomment %}{% if LANGUAGE_CODE == 'ja' %}24時間・無料{% else %}{% translate '無料・外国語は音声案内のあとに2番・毎日10〜22時' %}{% endif %}

@@ -4,7 +4,7 @@
 
 - **セルフチェック**：ストレス・うつ（PHQ-9）・不安（GAD-7）の質問に答えて、結果を確認できる
 - **セルフケア**：呼吸ガイドなどのセルフケアページ
-- **AI チャット**：ブラウザの中だけで動く AI（WebLLM / Qwen2.5-0.5B）。会話内容はサーバーに送られない
+- **AI チャット**：ブラウザの中だけで動く AI（Transformers.js。端末の性能に合わせてモデルを自動で選ぶ）。会話内容はサーバーに送られない
 - **教員への匿名相談**：学生は匿名コード（例 `学生 #A3F9C2E1`）のまま先生とやり取りできる
 - **多言語対応**：日本語と英語。言語メニューにはネパール語・ベトナム語・中国語（簡体）・韓国語・ミャンマー語・インドネシア語もあるが、翻訳がまだないので日本語で表示される
 
@@ -23,6 +23,7 @@ cd peace-mind/peace
 python -m venv .venv
 source .venv/bin/activate        # Windows は .venv\Scripts\activate
 pip install -r requirements.txt
+python tools/fetch_wasm.py       # AI チャットの WASM（約40MB）を取ってくる。Git には入っていない
 
 # 2. 設定ファイルを作り、下の「.env で書き換える所」の 2 行を直す（必須）
 cp .env.example .env             # Windows のコマンドプロンプトは copy .env.example .env
@@ -179,6 +180,7 @@ peace-mind/                  ← Git リポジトリのいちばん上（この 
 ```bash
 cd peace-mind/peace
 pip install -r requirements.txt
+python tools/fetch_wasm.py       # AI チャットの WASM。更新のデプロイでも毎回実行する（そろっていれば確認だけ）
 
 # 1. 鍵を作る
 python run.py genkey
@@ -194,6 +196,7 @@ python run.py check
 python run.py prod
 ```
 
+- **WASM を忘れない**：`python tools/fetch_wasm.py` を実行しないまま公開すると、起動はしますが、AI チャットのページだけが 500 エラーになります。「sha256 が違います」で止まったときは、公開せずに `docs/aichat-model-update.md` を見てください。
 - **暗号化キーに注意**：開発中に登録した学生のデータを本番でも使うなら、`FIELD_ENCRYPTION_KEY` は新しく作らず、`field_encryption.key` の中身をそのまま使います。鍵が違うと保存済みのデータを読めなくなります。
 - **Cloudflare Tunnel で公開します。** HTTPS は Cloudflare が受け持ちます。
   - `run.py prod` は `127.0.0.1:8000` でだけ待ち受けます。同じマシンの cloudflared（トンネル）以外からは 8000 番に直接つながりません。

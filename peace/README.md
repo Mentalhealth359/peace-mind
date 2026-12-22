@@ -16,6 +16,7 @@ cd peace-mind/peace              # この README があるフォルダ
 python -m venv .venv
 source .venv/bin/activate        # Windows は .venv\Scripts\activate
 pip install -r requirements.txt
+python tools/fetch_wasm.py       # AI チャットの WASM（約40MB）を取ってくる。Git には入っていない
 
 # 2. 設定ファイルを作り、下の「.env で書き換える所」の 2 行を直す（必須）
 cp .env.example .env             # Windows のコマンドプロンプトは copy .env.example .env
@@ -68,6 +69,8 @@ DJANGO_ALLOWED_HOSTS=
 | `python run.py prod --local` | 本番設定を自分の PC で試す（先に `.env` に本番用の鍵などが必要） |
 | `python run.py check` | 本番設定に問題がないか確認する |
 | `python manage.py test mentalhealth` | 自動テストを実行する |
+| `node --test mentalhealth/js_tests/*.test.mjs` | AI チャットのモデル選びなどのテストを実行する（Node.js 22.7 以上） |
+| `python tools/fetch_wasm.py` | AI チャットの WASM を取ってきて、ハッシュを確かめて置く |
 | `python manage.py compile_translations` | 翻訳ファイル（`.po`）を直したあとに変換する |
 
 ---
@@ -85,7 +88,7 @@ DJANGO_ALLOWED_HOSTS=
 | LINE・QR コード | line-bot-sdk 3 系、segno |
 | 設定の読み込み | python-dotenv |
 | 本番サーバー・静的ファイル | waitress、WhiteNoise |
-| AI チャット | WebLLM 0.2.87、モデルは Qwen2.5-0.5B-Instruct。WebGPU に対応したブラウザが必要 |
+| AI チャット | Transformers.js 4.3.2。モデルは端末に合わせて自動で選ぶ（標準：日本語表示は LFM2.5-1.2B-JP・英語表示は LFM2.5-1.2B-Instruct、軽量：Qwen3.5-0.8B）。WebGPU がなくても CPU で動く。更新手順は [docs/aichat-model-update.md](../docs/aichat-model-update.md) |
 
 Python ライブラリの正確な指定は `requirements.txt` にあります。
 
@@ -94,7 +97,7 @@ Python ライブラリの正確な指定は `requirements.txt` にあります�
 | サービス | 使う場面 | 送られるもの |
 |---|---|---|
 | Google Fonts（Zen Maru Gothic、Material Symbols など） | 全ページ | 利用者のブラウザからのアクセス（IP アドレスなど） |
-| jsDelivr / Hugging Face / GitHub | AI チャットを開いたとき（WebLLM とモデルのダウンロード） | 同上。会話の内容は送らない |
+| jsDelivr / Hugging Face | AI チャットを開いたとき（Transformers.js とモデルのダウンロード。初回は約0.6〜1.2GB） | 同上。会話の内容は送らない |
 | Amazon SES | 通知メール、パスワード再設定メール | 宛先のメールアドレスと、定型文・リンク。相談内容は載せない |
 | LINE Messaging API（任意） | 連携済みの先生への通知 | 先生の LINE ユーザーID と、定型文・受信箱のリンク |
 | Cloudflare Tunnel | 本番での公開 | サイトへの通信全体 |
