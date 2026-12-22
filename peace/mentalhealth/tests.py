@@ -1,4 +1,5 @@
 from datetime import timedelta
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -10,8 +11,12 @@ from django.utils import timezone
 from .models import Conversation, Message, PasswordResetToken, StudentProfile, Teacher
 from .password_reset import RATE_LIMIT_PER_EMAIL, RATE_LIMIT_PER_IP, hash_token
 from .services import post_student_message, post_teacher_message
+from .templatetags.help_contacts import CONTACTS
+from .views import AICHAT_RUNTIME_FILES, TRANSFORMERS_SCRIPT_URL
 
 User = get_user_model()
+
+AICHAT_STATIC = Path(__file__).resolve().parent / 'static/mentalhealth/aichat'
 
 TEST_SETTINGS = dict(
     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
@@ -164,9 +169,9 @@ class PageRenderTests(TestCase):
 
     def test_ai_chat_uses_light_model_and_auto_clears(self):
         html = self.client.get(reverse('mentalhealth:aichat_page')).content.decode()
-        self.assertIn('Qwen2.5-0.5B-Instruct', html)
-        self.assertNotIn('Qwen3-4B', html)
         self.assertIn('id="endBtn"', html)
+        self.assertIn('mentalhealth/aichat/chat.js', html)
+        html += (AICHAT_STATIC / 'chat.js').read_text(encoding='utf-8')
         self.assertIn('IDLE_LIMIT_MS = 5 * 60 * 1000', html)
         self.assertIn('"pagehide"', html)
         # 会話を localStorage などに保存していないこと
@@ -421,25 +426,99 @@ class LoginThrottleTests(TestCase):
 
 
 class AiChatSecurityTests(TestCase):
-    """M-3: WebLLM のバージョン固定・integrity と、AIチャットのページの CSP。"""
+    """M-3: Transformers.js のバージョン固定・integrity と、AIチャットの CSP・COOP/COEP。"""
 
-    def test_webllm_is_pinned_with_integrity(self):
-        html = self.client.get(reverse('mentalhealth:aichat_page')).content.decode()
-        self.assertNotIn('esm.run/@mlc-ai/web-llm"', html)
-        self.assertRegex(html, r'@mlc-ai/web-llm@\d+\.\d+\.\d+/lib/index\.js')
-        self.assertRegex(html, r'"sha384-[A-Za-z0-9+/=]{64}"')
+    def runtime(self, name):
+        return self.client.get(reverse('mentalhealth:aichat_runtime', args=[name]))
 
-    def test_csp_header_with_nonce(self):
+    def test_library_is_pinned_with_integrity(self):
+        models = (AICHAT_STATIC / 'models.js').read_text(encoding='utf-8')
+        self.assertRegex(TRANSFORMERS_SCRIPT_URL, r'@huggingface/transformers@\d+\.\d+\.\d+/')
+        self.assertIn(f'"{TRANSFORMERS_SCRIPT_URL}"', models)
+        self.assertRegex(models, r'"sha384-[A-Za-z0-9+/=]{64}"')
+
+    def test_page_csp_blocks_all_connections(self):
         response = self.client.get(reverse('mentalhealth:aichat_page'))
         csp = response['Content-Security-Policy']
         nonce = response.context['csp_nonce']
         self.assertIn(f"'nonce-{nonce}'", csp)
-        self.assertIn("connect-src 'self' https://huggingface.co", csp)
-        self.assertNotIn("'unsafe-eval'", csp.replace("'wasm-unsafe-eval'", ''))
+        self.assertIn("connect-src 'none'", csp)
+        self.assertNotIn('unsafe-eval', csp)
         html = response.content.decode()
         # ページ内のすべての <script> に nonce が付いている（外部ファイルの読み込みを除く）
         self.assertEqual(html.count('<script>'), 0)
-        self.assertGreaterEqual(html.count(f'nonce="{nonce}"'), 3)
+        self.assertGreaterEqual(html.count(f'nonce="{nonce}"'), 2)
+
+    def test_worker_csp_allows_only_library_and_models(self):
+        csp = self.runtime('worker.js')['Content-Security-Policy']
+        connect = next(part for part in csp.split(';') if 'connect-src' in part).split()[1:]
+        self.assertEqual(connect, [
+            "'self'", TRANSFORMERS_SCRIPT_URL,
+            'https://huggingface.co', 'https://*.huggingface.co', 'https://*.hf.co',
+        ])
+        self.assertNotIn("'unsafe-eval'", csp)
+
+    def test_isolation_headers_only_on_ai_chat(self):
+        page = self.client.get(reverse('mentalhealth:aichat_page'))
+        for response in [page, *(self.runtime(name) for name in AICHAT_RUNTIME_FILES)]:
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response['Cross-Origin-Embedder-Policy'], 'require-corp')
+            self.assertEqual(response['Cross-Origin-Opener-Policy'], 'same-origin')
+        for name in ['index_page', 'stress_page', 'takecare_page', 'login', 'signup_page']:
+            self.assertNotIn('Cross-Origin-Embedder-Policy', self.client.get(reverse(f'mentalhealth:{name}')))
+
+    def test_page_tells_script_the_display_language(self):
+        # chat.js は <html lang> を見て、モデルとAIへの指示の言語を決める
+        for language in ['ja', 'en']:
+            html = self.client.get(reverse('mentalhealth:aichat_page'), HTTP_ACCEPT_LANGUAGE=language).content.decode()
+            self.assertIn(f'<html lang="{language}">', html)
+
+    def test_runtime_serves_only_listed_files(self):
+        self.assertEqual(self.runtime('worker.js')['Content-Type'], 'text/javascript; charset=utf-8')
+        for name in ['models.js', 'settings.py', '..%2fviews.py']:
+            self.assertEqual(self.runtime(name).status_code, 404)
+
+
+class HelpContactTests(TestCase):
+    """命に関わる相談先が、いつも正しく表示されること。"""
+
+    def page(self, name, language):
+        return self.client.get(reverse(f'mentalhealth:{name}'), HTTP_ACCEPT_LANGUAGE=language).content.decode()
+
+    def strip(self, language):
+        html = self.page('aichat_page', language)
+        return html[html.index('<aside class="contact-strip"'):html.index('</aside>')]
+
+    def assert_callable(self, html, *names):
+        for name in names:
+            self.assertIn(f'href="tel:{CONTACTS[name].replace("-", "")}">{CONTACTS[name]}</a>', html)
+
+    def test_ai_chat_shows_contacts_in_japanese(self):
+        strip = self.strip('ja')
+        self.assert_callable(strip, 'ambulance', 'police', 'yorisoi')
+        self.assertIn('24時間・無料', strip)
+        self.assertNotIn('TELL', strip)
+
+    def test_ai_chat_shows_contacts_in_english(self):
+        strip = self.strip('en')
+        self.assert_callable(strip, 'ambulance', 'police', 'yorisoi', 'tell')
+        self.assertIn('press 2 at the voice guide, 10 a.m.–10 p.m. daily', strip)
+        self.assertIn('English may not be available at some times', strip)
+        self.assertIn('href="https://telljp.com/tell-hours/" target="_blank"', strip)
+
+    def test_foreign_language_line_is_never_described_as_24_hours(self):
+        for language in ['en', 'ko', 'vi']:
+            for name in ['index_page', 'soudan_page', 'aichat_page', 'depression_page']:
+                html = self.page(name, language)
+                self.assertNotRegex(html, r'24時間|24 hours', f'{language} {name}')
+
+    def test_numbers_are_written_only_in_one_file(self):
+        app = Path(__file__).resolve().parent
+        numbers = [form for value in CONTACTS.values() if len(value) > 3 for form in (value, value.replace('-', ''))]
+        for path in app.rglob('*'):
+            if path.suffix in {'.py', '.html', '.js', '.mjs', '.po'}:
+                text = path.read_text(encoding='utf-8')
+                self.assertFalse([number for number in numbers if number in text], path)
 
 
 class RevealIdentityPermissionTests(TestCase):

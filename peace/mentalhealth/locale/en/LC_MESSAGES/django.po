@@ -23,7 +23,7 @@ msgstr "Consultation inbox"
 
 #: templates/mentalhealth/_account_menu.html
 msgid "先生への相談"
-msgstr "Talk to a counselor"
+msgstr "Talk to a teacher"
 
 #: templates/mentalhealth/_account_menu.html
 msgid "ホーム"
@@ -78,14 +78,6 @@ msgid "よりそいホットライン"
 msgstr "Yorisoi Hotline"
 
 #: templates/mentalhealth/_help_lines.html
-msgid "24時間・無料"
-msgstr "24 hours, free"
-
-#: templates/mentalhealth/_help_lines.html
-msgid "（外国語での相談は、音声案内で2番）"
-msgstr " (for languages other than Japanese, press 2 at the voice guide)"
-
-#: templates/mentalhealth/_help_lines.html
 msgid "いのちの電話（ナビダイヤル）"
 msgstr "Inochi no Denwa (Lifeline)"
 
@@ -100,10 +92,6 @@ msgstr "Mental Health Consultation Dial"
 #: templates/mentalhealth/_help_lines.html
 msgid "お住まいの地域の窓口につながります"
 msgstr "Connects you to the office in your area"
-
-#: templates/mentalhealth/_help_lines.html
-msgid "命の危険がある緊急時は、119 に電話してください。"
-msgstr "If a life is in danger, call 119."
 
 #: templates/mentalhealth/_language_menu.html
 msgid "言語"
@@ -222,12 +210,12 @@ msgid "会話はこの端末（ブラウザ）の中だけで処理され、サ�
 msgstr "Your conversation is processed only on this device (in your browser) and is never sent to a server."
 
 #: templates/mentalhealth/aichat.html
-msgid "AIを準備しています…"
-msgstr "Getting the AI ready…"
+msgid "端末を確認しています…"
+msgstr "Checking your device…"
 
 #: templates/mentalhealth/aichat.html
 msgid "先生に相談する"
-msgstr "Talk to a counselor"
+msgstr "Talk to a teacher"
 
 #: templates/mentalhealth/aichat.html
 msgid "セルフケアのヒント"
@@ -271,7 +259,7 @@ msgstr "The conversation is deleted automatically when you press “End conversa
 
 #: templates/mentalhealth/aichat.html
 msgid "AIの返答は専門家の助言ではありません。つらさが続くときは、先生や<a href=\"%(home_url)s#help\">相談窓口</a>に話してください。"
-msgstr "The AI’s replies are not professional advice. If you keep feeling distressed, please talk to a counselor or a <a href=\"%(home_url)s#help\">support line</a>."
+msgstr "The AI’s replies are not professional advice. If you keep feeling distressed, please talk to a teacher or a <a href=\"%(home_url)s#help\">support line</a>."
 
 #: templates/mentalhealth/anxiety.html
 msgid "不安チェック"
@@ -319,7 +307,7 @@ msgstr "You don’t have to carry everything alone. Check in with your feelings,
 
 #: templates/mentalhealth/index.html
 msgid "アカウント登録なしで使えます（先生への相談のときだけ登録をお願いしています）"
-msgstr "No account needed (we only ask you to register when you want to talk to a counselor)"
+msgstr "No account needed (we only ask you to register when you want to talk to a teacher)"
 
 #: templates/mentalhealth/index.html
 msgid "今の気持ちを選ぶ"
@@ -619,7 +607,7 @@ msgstr "Create an account"
 
 #: templates/mentalhealth/signup.html
 msgid "アカウントが必要なのは「先生への相談」だけです。登録は1分ほどで終わり、終わったらそのまま相談をはじめられます。"
-msgstr "You only need an account to talk to a counselor. Registration takes about a minute, and then you can start right away."
+msgstr "You only need an account to talk to a teacher. Registration takes about a minute, and then you can start right away."
 
 #: templates/mentalhealth/signup.html
 msgid "ここで登録したユーザー名・メールアドレスは、先生には一切表示されません。先生には匿名の番号だけが表示されます。"
@@ -1296,3 +1284,39 @@ msgstr "Get a new code"
 #: templates/mentalhealth/_line_link.html
 msgid "連携する"
 msgstr "Link LINE"
+
+#: templates/mentalhealth/aichat.html
+msgid "始める"
+msgstr "Start"
+
+#: templates/mentalhealth/_help_lines.html
+msgid "命の危険がある緊急時は、%(ambulance)s に電話してください。"
+msgstr "If a life is in danger, call %(ambulance)s."
+
+#: templates/mentalhealth/_yorisoi_note.html
+msgid "無料・外国語は音声案内のあとに2番・毎日10〜22時"
+msgstr "free, press 2 at the voice guide, 10 a.m.–10 p.m. daily"
+
+#: templates/mentalhealth/_contact_strip.html
+msgid "危ないとき・つらくて仕方がないとき"
+msgstr "If you’re in danger or in crisis"
+
+#: templates/mentalhealth/_contact_strip.html
+msgid "救急"
+msgstr "Ambulance"
+
+#: templates/mentalhealth/_contact_strip.html
+msgid "警察"
+msgstr "Police"
+
+#: templates/mentalhealth/_contact_strip.html
+msgid "時間によっては、希望する言語の担当者がいないことがあります"
+msgstr "English may not be available at some times"
+
+#: templates/mentalhealth/_contact_strip.html
+msgid "TELL Lifeline（英語）"
+msgstr "TELL Lifeline (English)"
+
+#: templates/mentalhealth/_contact_strip.html
+msgid "受付時間を見る（別のタブ）"
+msgstr "See hours (new tab)"

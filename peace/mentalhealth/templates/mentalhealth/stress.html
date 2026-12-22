@@ -5,7 +5,6 @@
 {% block back %}{% include 'mentalhealth/_back.html' with url_name='mentalhealth:index_page' label='ホームに戻る' %}{% endblock %}
 {% block content %}
 <div class="page-head">
-    <span class="page-icon tone-sky"><span class="material-symbols-outlined" aria-hidden="true">waves</span></span>
     <h1 class="page-title">{% translate 'ストレスチェック' %}</h1>
     <p class="page-lead">{% translate '正解・不正解はありません。最近の自分をふり返って、直感で選んでください。' %}</p>
     {% include 'mentalhealth/_quiz_meta.html' with count=questions|length minutes=3 %}

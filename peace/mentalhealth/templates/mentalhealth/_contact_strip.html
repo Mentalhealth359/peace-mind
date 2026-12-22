@@ -1,0 +1,18 @@
+{% load i18n help_contacts %}{% get_current_language as LANGUAGE_CODE %}{% help_contacts as contacts %}
+{% comment %}
+AIチャットにいつも出しておく相談先。AIは番号を間違えたり伝え忘れたりすることがあるので、必ず画面にも出す。
+{% endcomment %}
+<aside class="contact-strip" aria-labelledby="contactStripLabel">
+    <p id="contactStripLabel" class="contact-strip-label">{% translate '危ないとき・つらくて仕方がないとき' %}</p>
+    <ul>
+        <li><a href="tel:{{ contacts.ambulance }}">{{ contacts.ambulance }}</a> {% translate '救急' %}</li>
+        <li><a href="tel:{{ contacts.police }}">{{ contacts.police }}</a> {% translate '警察' %}</li>
+        <li>{% translate 'よりそいホットライン' %} <a href="tel:{{ contacts.yorisoi|cut:'-' }}">{{ contacts.yorisoi }}</a>
+            <span class="contact-strip-note">{% include 'mentalhealth/_yorisoi_note.html' %}{% if LANGUAGE_CODE != 'ja' %}. {% translate '時間によっては、希望する言語の担当者がいないことがあります' %}{% endif %}</span></li>
+        {% if LANGUAGE_CODE == 'en' %}
+        <li>{% translate 'TELL Lifeline（英語）' %} <a href="tel:{{ contacts.tell|cut:'-' }}">{{ contacts.tell }}</a>
+            {# 同じタブで開くと会話が消えるので、別のタブで開く #}
+            <a class="contact-strip-note" href="https://telljp.com/tell-hours/" target="_blank" rel="noopener noreferrer">{% translate '受付時間を見る（別のタブ）' %}</a></li>
+        {% endif %}
+    </ul>
+</aside>

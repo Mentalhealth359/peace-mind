@@ -15,7 +15,8 @@ urlpatterns = [
     path('anxiety/', views.anxiety_view, name='anxiety_page'), # 不安ページ
     path('takecare/', views.takecare_view, name='takecare_page'), # セルフケアページ (新しく追加)
     path('anxiety/result/', views.anxiety_result_view, name='resultanxiety_page'),
-    path('aichat/', views.aichat_view, name='aichat_page'), # AIチャット（ブラウザ内完結・WebLLM）
+    path('aichat/', views.aichat_view, name='aichat_page'), # AIチャット（ブラウザ内完結・Transformers.js）
+    path('aichat/runtime/<str:name>', views.aichat_runtime_view, name='aichat_runtime'), # AIチャットのWorker
 
     # 認証
     path('signup/', views.signup_view, name='signup_page'),

@@ -69,7 +69,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 <div class="crisis-note">
                     <p><strong>${gettext("つらい気持ちを教えてくれて、ありがとうございます。")}</strong></p>
                     <p>${gettext("「消えてしまいたい」と感じるほどつらいときは、ひとりで抱えないでください。")}
-                    ${gettext("よりそいホットライン")} <a href="tel:0120279338">0120-279-338</a>（${gettext("24時間・無料")}）
+                    ${gettext("よりそいホットライン")} ${document.getElementById("hotlineNumber").innerHTML}
                     ${gettext("など、今すぐ話を聞いてもらえる場所があります。")}</p>
                     <a href="${helpUrl}">${gettext("ほかの相談窓口を見る")}</a>
                 </div>` : '';
@@ -85,8 +85,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 <p class="result-advice">${adviceText}</p>
                 <div class="result-actions">
                     <a href="${soudanUrl}" class="action-button small-button">${gettext("教員への相談")}</a>
-                    <a href="${takecareUrl}" class="action-button small-button">${gettext("セルフケアのヒント")}</a>
-                    <a href="${aiUrl}" class="action-button small-button">${gettext("AIに相談")}</a>
+                    <a href="${takecareUrl}" class="action-button small-button secondary">${gettext("セルフケアのヒント")}</a>
+                    <a href="${aiUrl}" class="action-button small-button secondary">${gettext("AIに相談")}</a>
                 </div>
                 <p class="disclaimer">
                     ${gettext("※このチェックリストは簡易的なものであり、専門的な診断に代わるものではありません。")}<br>

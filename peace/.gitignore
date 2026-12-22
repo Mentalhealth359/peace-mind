@@ -7,3 +7,8 @@ db.sqlite3
 .env
 
 staticfiles/
+
+SECURITY_AUDIT.md
+
+# AIチャットの WASM（約40MB）。python tools/fetch_wasm.py で取ってくる
+mentalhealth/static/mentalhealth/aichat/ort/*.wasm
