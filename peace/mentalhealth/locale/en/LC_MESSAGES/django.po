@@ -97,6 +97,10 @@ msgstr "Connects you to the office in your area"
 msgid "言語"
 msgstr "Language"
 
+#: templates/mentalhealth/_language_menu.html
+msgid "準備中"
+msgstr "Coming soon"
+
 #: templates/mentalhealth/_quiz_meta.html
 msgid "回答は保存されません"
 msgstr "Answers are not saved"

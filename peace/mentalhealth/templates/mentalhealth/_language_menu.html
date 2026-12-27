@@ -1,10 +1,11 @@
-{% load i18n %}
+{% load i18n language_menu %}
 {% comment %}
 右上の言語メニュー。選ぶと Django の set_language に送られ、選んだ言語がクッキーに保存される。
-言語名はその言語自身の表記（settings.LANGUAGES）で表示する。
+言語名はその言語自身の表記で表示する。翻訳を準備中の言語（settings.UPCOMING_LANGUAGES）は、押せないボタンにする。
 {% endcomment %}
 {% get_current_language as LANGUAGE_CODE %}
 {% get_available_languages as LANGUAGES %}
+{% upcoming_languages as UPCOMING %}
 <details class="account-menu lang-menu">
     <summary aria-label="{% translate '言語' %} / Language">
         <span class="material-symbols-outlined" aria-hidden="true">language</span>
@@ -23,5 +24,13 @@
                 </button>
             {% endfor %}
         </form>
+        <div role="group" aria-labelledby="upcomingLanguages">
+            <div class="menu-group-label" id="upcomingLanguages">{% translate '準備中' %}</div>
+            {% for code, name in UPCOMING %}
+                <button type="button" class="menu-item" disabled>
+                    <span class="material-symbols-outlined" aria-hidden="true"></span><span lang="{{ code }}">{{ name }}</span>
+                </button>
+            {% endfor %}
+        </div>
     </div>
 </details>
