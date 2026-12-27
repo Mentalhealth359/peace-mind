@@ -192,6 +192,15 @@ a:hover { color: var(--accent-hover); }
 }
 
 .menu-item:hover { background: var(--surface-soft); color: var(--text); }
+.menu-item:disabled { color: var(--text-muted); background: none; cursor: default; }
+
+.menu-group-label {
+    margin-top: 4px;
+    padding: 8px 12px 2px;
+    border-top: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
 
 .login-link {
     display: inline-flex;

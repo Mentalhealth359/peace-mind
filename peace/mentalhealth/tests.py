@@ -507,7 +507,7 @@ class HelpContactTests(TestCase):
         self.assertIn('href="https://telljp.com/tell-hours/" target="_blank"', strip)
 
     def test_foreign_language_line_is_never_described_as_24_hours(self):
-        for language in ['en', 'ko', 'vi']:
+        for language in ['en']:
             for name in ['index_page', 'soudan_page', 'aichat_page', 'depression_page']:
                 html = self.page(name, language)
                 self.assertNotRegex(html, r'24時間|24 hours', f'{language} {name}')
@@ -519,6 +519,29 @@ class HelpContactTests(TestCase):
             if path.suffix in {'.py', '.html', '.js', '.mjs', '.po'}:
                 text = path.read_text(encoding='utf-8')
                 self.assertFalse([number for number in numbers if number in text], path)
+
+
+class LanguageMenuTests(TestCase):
+    """翻訳を準備中の言語は、メニューに出すが選べないこと。"""
+
+    def test_upcoming_languages_are_shown_but_cannot_be_selected(self):
+        html = self.client.get(reverse('mentalhealth:index_page')).content.decode()
+        self.assertIn('準備中', html)
+        for code, name in settings.UPCOMING_LANGUAGES:
+            self.assertIn(f'<span lang="{code}">{name}</span>', html)
+            self.assertNotIn(f'value="{code}"', html)
+        for code in ['ja', 'en']:
+            self.assertIn(f'value="{code}"', html)
+
+    def test_upcoming_languages_fall_back_to_japanese(self):
+        for code, _ in settings.UPCOMING_LANGUAGES:
+            # ブラウザーの言語設定
+            response = self.client.get(reverse('mentalhealth:index_page'), HTTP_ACCEPT_LANGUAGE=code)
+            self.assertContains(response, '<html lang="ja">')
+            # 以前に選んで、クッキーに残っている言語
+            self.client.cookies[settings.LANGUAGE_COOKIE_NAME] = code
+            self.assertContains(self.client.get(reverse('mentalhealth:index_page')), '<html lang="ja">')
+            del self.client.cookies[settings.LANGUAGE_COOKIE_NAME]
 
 
 class RevealIdentityPermissionTests(TestCase):
